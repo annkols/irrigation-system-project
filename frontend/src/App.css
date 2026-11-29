@@ -78,6 +78,7 @@ body {
 
 :root[data-theme="dark"] .sidebar-name,
 :root[data-theme="dark"] .sidebar-logo-mark,
+:root[data-theme="dark"] .exp-sidebar-logo-mark,
 :root[data-theme="dark"] .exp-sidebar-logo-text {
   filter: brightness(0) invert(1);
   opacity: 0.95;
