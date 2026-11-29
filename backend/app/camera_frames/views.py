@@ -3,6 +3,8 @@ import tempfile
 import zipfile
 from pathlib import PurePosixPath
 from uuid import uuid4
+import io
+from PIL import Image, UnidentifiedImageError
 
 from django.core.files.base import ContentFile
 from django.http import FileResponse
@@ -23,6 +25,24 @@ from .serializers import CameraFrameSerializer
 
 MAX_FRAME_SIZE = 5 * 1024 * 1024
 
+def _validate_camera_image_bytes(image_bytes):
+    if not image_bytes:
+        return "The camera returned an empty image."
+    if len(image_bytes) > MAX_FRAME_SIZE:
+        return "The camera image is too large."
+    
+    try:
+        bio = io.BytesIO(image_bytes)
+        img = Image.open(bio)
+        
+        if not img.format or img.format.lower() != 'jpeg':
+            return f"Invalid image format ({img.format}). JPEG required."
+            
+        img.verify()
+    except (UnidentifiedImageError, SyntaxError, Exception):
+        return "The camera image is not a valid image file or is corrupted."
+    
+    return None
 
 class CameraFrameUploadView(APIView):
     permission_classes = [AllowAny]
@@ -74,16 +94,15 @@ class CameraFrameUploadView(APIView):
                 )
 
         image_bytes = request.body
-        if not image_bytes:
-            return Response(
-                {"detail": "The camera returned an empty image."},
-                status=status.HTTP_400_BAD_REQUEST,
+
+        validation_error = _validate_camera_image_bytes(image_bytes)
+        if validation_error:
+            status_code = (
+                status.HTTP_413_REQUEST_ENTITY_TOO_LARGE 
+                if "too large" in validation_error 
+                else status.HTTP_400_BAD_REQUEST
             )
-        if len(image_bytes) > MAX_FRAME_SIZE:
-            return Response(
-                {"detail": "The camera image is too large."},
-                status=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            )
+            return Response({"detail": validation_error}, status=status_code)
 
         experiment = (
             Experiment.objects.filter(
