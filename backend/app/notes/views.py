@@ -2,6 +2,8 @@ import mimetypes
 from pathlib import PurePosixPath
 
 from PIL import Image, UnidentifiedImageError
+from uuid import uuid4
+from django.core.files.base import ContentFile
 
 from django.conf import settings
 from django.db import transaction
@@ -249,7 +251,10 @@ def _attach_images(note, files):
         return
     allowed = MAX_IMAGES_PER_NOTE - note.images.count()
     for image in files[:max(allowed, 0)]:
-        NoteImage.objects.create(note=note, image=image)
+        suffix = PurePosixPath(image.name).suffix.lower()
+        unique_filename = f"{uuid4()}{suffix}"
+        note_image = NoteImage(note=note)
+        note_image.image.save(unique_filename, ContentFile(image.read()), save=True)
 
 
 def _validate_attachments(files, existing=0):
@@ -293,9 +298,12 @@ def _content_matches_extension(file):
 
 def _attach_files(note, files):
     for file in files:
-        NoteAttachment.objects.create(
+        suffix = PurePosixPath(file.name).suffix.lower()
+        unique_filename = f"{uuid4()}{suffix}"
+        
+        attachment = NoteAttachment(
             note=note,
-            file=file,
             original_name=PurePosixPath(file.name).name[:255] or 'file',
             size=file.size,
         )
+        attachment.file.save(unique_filename, ContentFile(file.read()), save=True)
