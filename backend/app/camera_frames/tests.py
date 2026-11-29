@@ -2,6 +2,7 @@ import io
 import zipfile
 import shutil
 import tempfile
+from PIL import Image
 
 from django.core.files.base import ContentFile
 from django.test import override_settings
@@ -22,6 +23,12 @@ class CameraFrameApiTests(APITestCase):
             MEDIA_ROOT=self.media_root,
         )
         self.settings_override.enable()
+
+        bio = io.BytesIO()
+        img = Image.new("RGB", (10, 10), color="red")
+        img.save(bio, "JPEG")
+        self.valid_jpeg_bytes = bio.getvalue()
+
         self.user = get_user_model().objects.create_user(
             username="camera-owner",
             email="camera-owner@example.com",
@@ -65,7 +72,7 @@ class CameraFrameApiTests(APITestCase):
         return self.client.generic(
             "POST",
             reverse("camera-frame-upload"),
-            b"jpeg-data",
+            self.valid_jpeg_bytes,
             content_type=content_type,
             HTTP_X_SENSOR_SET_ID="1",
             HTTP_X_CAMERA_TOKEN=token,
