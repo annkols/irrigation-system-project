@@ -1939,10 +1939,23 @@ function Experiment_details() {
                               setNoteFormOpen(false);
                               setDraftNote({ title: '', content: '', images: [], attachments: [] });
                             } else {
-                              if (res.status === 413) throw new NoteImageUploadError();
+                              if (res.status === 413) {
+                                throw new NoteImageUploadError();
+                              }
                               const errBody = await res.json().catch(() => ({}));
-                              console.error('Note save error:', res.status, errBody);
-                              toast.error(t('experimentDetails.errors.saveNote', { status: res.status }));
+                        
+                              if (res.status === 400 && errBody.images) {
+                                const errorCode = Array.isArray(errBody.images) ? errBody.images[0] : errBody.images;
+                          
+                                const translatedMessage = t(`experimentDetails.errors.${errorCode}`, {
+                                  defaultValue: t('experimentDetails.errors.saveNote', { status: res.status })
+                                });
+                          
+                                toast.error(translatedMessage);
+                              } else {
+                                console.error('Note save error:', res.status, errBody);
+                                toast.error(t('experimentDetails.errors.saveNote', { status: res.status }));
+                              }
                             }
                           } catch (error) {
                             if (savedNote) {

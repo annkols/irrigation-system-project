@@ -208,25 +208,22 @@ def _validate_images(files, existing=0):
         return
     if existing + len(files) > MAX_IMAGES_PER_NOTE:
         raise ValidationError({
-            'images': f'A note can have at most {MAX_IMAGES_PER_NOTE} images.',
+            'images': ['max_images_exceeded'],
         })
     
     for file in files:
         suffix = PurePosixPath(file.name).suffix.lower()
         if suffix not in ALLOWED_IMAGE_EXTENSIONS:
             raise ValidationError({
-                'images': (
-                    f'"{file.name}" has an unsupported type. Allowed: '
-                    f'{", ".join(ext[1:].upper() for ext in ALLOWED_IMAGE_EXTENSIONS)}.'
-                ),
+                'images': ['unsupported_type'],
             })
         
         if file.size == 0:
-            raise ValidationError({'images': f'"{file.name}" is empty.'})
+            raise ValidationError({'images': ['file_empty']})
             
         if file.size > MAX_IMAGE_SIZE:
             raise ValidationError({
-                'images': f'"{file.name}" is larger than {MAX_IMAGE_SIZE // (1024 * 1024)} MB.',
+                'images': ['file_too_large'],
             })
             
         try:
@@ -234,14 +231,14 @@ def _validate_images(files, existing=0):
             img = Image.open(file)
             if img.format.lower() not in ['jpeg', 'png', 'webp']:
                 raise ValidationError({
-                    'images': f'"{file.name}" has an invalid image format ({img.format}).',
+                    'images': ['invalid_format'],
                 })
 
             img.verify()
 
         except (UnidentifiedImageError, SyntaxError, Exception):
             raise ValidationError({
-                'images': f'"{file.name}" is not a valid image file or is corrupted.',
+                'images': ['invalid_or_corrupted'],
             })
         finally:
             file.seek(0)
