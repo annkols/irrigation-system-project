@@ -1,6 +1,8 @@
 import mimetypes
 from pathlib import PurePosixPath
 
+from PIL import Image, UnidentifiedImageError
+
 from django.conf import settings
 from django.db import transaction
 from django.http import FileResponse, HttpResponse
@@ -25,6 +27,8 @@ from .models import BBCHObservation, Note, NoteAttachment, NoteImage
 from .serializers import BBCHObservationSerializer, NoteAttachmentSerializer, NoteImageSerializer, NoteSerializer
 
 MAX_IMAGES_PER_NOTE = 10
+MAX_IMAGE_SIZE = 5 * 1024 * 1024  # 5mb
+ALLOWED_IMAGE_EXTENSIONS = ('.jpg', '.jpeg', '.png', '.webp')
 MAX_ATTACHMENTS_PER_NOTE = 10
 MAX_ATTACHMENT_SIZE = 1 * 1024 * 1024
 ALLOWED_ATTACHMENT_EXTENSIONS = ('.pdf', '.docx', '.txt', '.csv', '.xlsx')
@@ -62,11 +66,13 @@ class ExperimentNoteListCreateView(generics.ListCreateAPIView):
 
     def perform_create(self, serializer):
         experiment = self.get_experiment()
+        images = self.request.FILES.getlist('images')
         attachments = self.request.FILES.getlist('attachments')
+        _validate_images(images)
         _validate_attachments(attachments)
         with transaction.atomic():
             note = serializer.save(experiment=experiment, author=self.request.user)
-            _attach_images(note, self.request.FILES.getlist('images'))
+            _attach_images(note, images)
             _attach_files(note, attachments)
 
 
@@ -89,10 +95,12 @@ class NoteDetailView(generics.RetrieveUpdateDestroyAPIView):
         return [IsAuthenticated(), permission()]
 
     def perform_update(self, serializer):
+        images = self.request.FILES.getlist('images')
         attachments = self.request.FILES.getlist('attachments')
+        _validate_images(images, existing=serializer.instance.images.count())
         _validate_attachments(attachments, existing=serializer.instance.attachments.count())
         note = serializer.save()
-        _attach_images(note, self.request.FILES.getlist('images'))
+        _attach_images(note, images)
         _attach_files(note, attachments)
 
 
@@ -193,6 +201,48 @@ class ExperimentBBCHObservationListCreateView(generics.ListCreateAPIView):
     def perform_create(self, serializer):
         serializer.save(experiment=self.get_experiment(), author=self.request.user)
 
+def _validate_images(files, existing=0):
+    if not files:
+        return
+    if existing + len(files) > MAX_IMAGES_PER_NOTE:
+        raise ValidationError({
+            'images': f'A note can have at most {MAX_IMAGES_PER_NOTE} images.',
+        })
+    
+    for file in files:
+        suffix = PurePosixPath(file.name).suffix.lower()
+        if suffix not in ALLOWED_IMAGE_EXTENSIONS:
+            raise ValidationError({
+                'images': (
+                    f'"{file.name}" has an unsupported type. Allowed: '
+                    f'{", ".join(ext[1:].upper() for ext in ALLOWED_IMAGE_EXTENSIONS)}.'
+                ),
+            })
+        
+        if file.size == 0:
+            raise ValidationError({'images': f'"{file.name}" is empty.'})
+            
+        if file.size > MAX_IMAGE_SIZE:
+            raise ValidationError({
+                'images': f'"{file.name}" is larger than {MAX_IMAGE_SIZE // (1024 * 1024)} MB.',
+            })
+            
+        try:
+            file.seek(0)
+            img = Image.open(file)
+            if img.format.lower() not in ['jpeg', 'png', 'webp']:
+                raise ValidationError({
+                    'images': f'"{file.name}" has an invalid image format ({img.format}).',
+                })
+
+            img.verify()
+
+        except (UnidentifiedImageError, SyntaxError, Exception):
+            raise ValidationError({
+                'images': f'"{file.name}" is not a valid image file or is corrupted.',
+            })
+        finally:
+            file.seek(0)
 
 def _attach_images(note, files):
     if not files:
