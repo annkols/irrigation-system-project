@@ -563,7 +563,13 @@
       "deleteNote": "Failed to delete note ({{status}}).",
       "saveNote": "Failed to save note ({{status}}).",
       "saveBbch": "Failed to save the BBCH stage ({{status}}).",
-      "saveFrame": "Failed to save the current frame."
+      "saveFrame": "Failed to save the current frame.",
+      "max_images_exceeded": "You can add at most 10 images to a note.",
+      "unsupported_type": "Unsupported image file format.",
+      "file_empty": "The uploaded file is empty.",
+      "file_too_large": "The image is too large (max 5 MB).",
+      "invalid_format": "Invalid image file format.",
+      "invalid_or_corrupted": "The file is not a valid image or is corrupted."
     }
   },
   "charts": {

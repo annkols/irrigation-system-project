@@ -2,6 +2,7 @@ import io
 import zipfile
 import shutil
 import tempfile
+from PIL import Image
 
 from django.core.files.base import ContentFile
 from django.test import override_settings
@@ -22,6 +23,12 @@ class CameraFrameApiTests(APITestCase):
             MEDIA_ROOT=self.media_root,
         )
         self.settings_override.enable()
+
+        bio = io.BytesIO()
+        img = Image.new("RGB", (10, 10), color="red")
+        img.save(bio, "JPEG")
+        self.valid_jpeg_bytes = bio.getvalue()
+
         self.user = get_user_model().objects.create_user(
             username="camera-owner",
             email="camera-owner@example.com",
@@ -65,7 +72,7 @@ class CameraFrameApiTests(APITestCase):
         return self.client.generic(
             "POST",
             reverse("camera-frame-upload"),
-            b"jpeg-data",
+            self.valid_jpeg_bytes,
             content_type=content_type,
             HTTP_X_SENSOR_SET_ID="1",
             HTTP_X_CAMERA_TOKEN=token,
@@ -253,7 +260,7 @@ class CameraFrameApiTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(b"".join(response.streaming_content), b"jpeg-data")
+        self.assertEqual(b"".join(response.streaming_content), self.valid_jpeg_bytes)
         self.assertEqual(response["Cache-Control"], "no-store")
 
     def test_latest_frame_image_can_be_selected_by_pot(self):
@@ -266,7 +273,7 @@ class CameraFrameApiTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(b"".join(response.streaming_content), b"jpeg-data")
+        self.assertEqual(b"".join(response.streaming_content), self.valid_jpeg_bytes)
 
     def test_frame_image_endpoint_returns_uploaded_jpeg(self):
         self.client.force_authenticate(user=self.user)
@@ -277,7 +284,7 @@ class CameraFrameApiTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(b"".join(response.streaming_content), b"jpeg-data")
+        self.assertEqual(b"".join(response.streaming_content), self.valid_jpeg_bytes)
 
     def test_delete_removes_database_record(self):
         self.client.force_authenticate(user=self.user)
@@ -311,7 +318,7 @@ class CameraFrameApiTests(APITestCase):
             camera_names = [name for name in names if name.startswith("camera/pot_1/")]
             note_names = [name for name in names if name.startswith("notes/")]
             self.assertEqual(len(camera_names), 1)
-            self.assertEqual(zf.read(camera_names[0]), b"jpeg-data")
+            self.assertEqual(zf.read(camera_names[0]), self.valid_jpeg_bytes)
             self.assertEqual(len(note_names), 1)
             self.assertTrue(note_names[0].endswith(f"Leaf_check/{note_image.pk}.png"))
 

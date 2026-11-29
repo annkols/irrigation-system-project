@@ -1,6 +1,10 @@
 import mimetypes
 from pathlib import PurePosixPath
 
+from PIL import Image, UnidentifiedImageError
+from uuid import uuid4
+from django.core.files.base import ContentFile
+
 from django.conf import settings
 from django.db import transaction
 from django.http import FileResponse, HttpResponse
@@ -25,6 +29,8 @@ from .models import BBCHObservation, Note, NoteAttachment, NoteImage
 from .serializers import BBCHObservationSerializer, NoteAttachmentSerializer, NoteImageSerializer, NoteSerializer
 
 MAX_IMAGES_PER_NOTE = 10
+MAX_IMAGE_SIZE = 5 * 1024 * 1024  # 5mb
+ALLOWED_IMAGE_EXTENSIONS = ('.jpg', '.jpeg', '.png', '.webp')
 MAX_ATTACHMENTS_PER_NOTE = 10
 MAX_ATTACHMENT_SIZE = 1 * 1024 * 1024
 ALLOWED_ATTACHMENT_EXTENSIONS = ('.pdf', '.docx', '.txt', '.csv', '.xlsx')
@@ -62,11 +68,13 @@ class ExperimentNoteListCreateView(generics.ListCreateAPIView):
 
     def perform_create(self, serializer):
         experiment = self.get_experiment()
+        images = self.request.FILES.getlist('images')
         attachments = self.request.FILES.getlist('attachments')
+        _validate_images(images)
         _validate_attachments(attachments)
         with transaction.atomic():
             note = serializer.save(experiment=experiment, author=self.request.user)
-            _attach_images(note, self.request.FILES.getlist('images'))
+            _attach_images(note, images)
             _attach_files(note, attachments)
 
 
@@ -89,10 +97,12 @@ class NoteDetailView(generics.RetrieveUpdateDestroyAPIView):
         return [IsAuthenticated(), permission()]
 
     def perform_update(self, serializer):
+        images = self.request.FILES.getlist('images')
         attachments = self.request.FILES.getlist('attachments')
+        _validate_images(images, existing=serializer.instance.images.count())
         _validate_attachments(attachments, existing=serializer.instance.attachments.count())
         note = serializer.save()
-        _attach_images(note, self.request.FILES.getlist('images'))
+        _attach_images(note, images)
         _attach_files(note, attachments)
 
 
@@ -193,13 +203,55 @@ class ExperimentBBCHObservationListCreateView(generics.ListCreateAPIView):
     def perform_create(self, serializer):
         serializer.save(experiment=self.get_experiment(), author=self.request.user)
 
+def _validate_images(files, existing=0):
+    if not files:
+        return
+    if existing + len(files) > MAX_IMAGES_PER_NOTE:
+        raise ValidationError({
+            'images': ['max_images_exceeded'],
+        })
+    
+    for file in files:
+        suffix = PurePosixPath(file.name).suffix.lower()
+        if suffix not in ALLOWED_IMAGE_EXTENSIONS:
+            raise ValidationError({
+                'images': ['unsupported_type'],
+            })
+        
+        if file.size == 0:
+            raise ValidationError({'images': ['file_empty']})
+            
+        if file.size > MAX_IMAGE_SIZE:
+            raise ValidationError({
+                'images': ['file_too_large'],
+            })
+            
+        try:
+            file.seek(0)
+            img = Image.open(file)
+            if img.format.lower() not in ['jpeg', 'png', 'webp']:
+                raise ValidationError({
+                    'images': ['invalid_format'],
+                })
+
+            img.verify()
+
+        except (UnidentifiedImageError, SyntaxError, Exception):
+            raise ValidationError({
+                'images': ['invalid_or_corrupted'],
+            })
+        finally:
+            file.seek(0)
 
 def _attach_images(note, files):
     if not files:
         return
     allowed = MAX_IMAGES_PER_NOTE - note.images.count()
     for image in files[:max(allowed, 0)]:
-        NoteImage.objects.create(note=note, image=image)
+        suffix = PurePosixPath(image.name).suffix.lower()
+        unique_filename = f"{uuid4()}{suffix}"
+        note_image = NoteImage(note=note)
+        note_image.image.save(unique_filename, ContentFile(image.read()), save=True)
 
 
 def _validate_attachments(files, existing=0):
@@ -243,9 +295,12 @@ def _content_matches_extension(file):
 
 def _attach_files(note, files):
     for file in files:
-        NoteAttachment.objects.create(
+        suffix = PurePosixPath(file.name).suffix.lower()
+        unique_filename = f"{uuid4()}{suffix}"
+        
+        attachment = NoteAttachment(
             note=note,
-            file=file,
             original_name=PurePosixPath(file.name).name[:255] or 'file',
             size=file.size,
         )
+        attachment.file.save(unique_filename, ContentFile(file.read()), save=True)

@@ -571,7 +571,13 @@
       "deleteNote": "Nie udało się usunąć notatki ({{status}}).",
       "saveNote": "Nie udało się zapisać notatki ({{status}}).",
       "saveBbch": "Nie udało się zapisać fazy BBCH ({{status}}).",
-      "saveFrame": "Nie udało się zapisać bieżącej klatki."
+      "saveFrame": "Nie udało się zapisać bieżącej klatki.",
+      "max_images_exceeded": "Możesz dodać maksymalnie 10 zdjęć do notesu.",
+      "unsupported_type": "Nieobsługiwany format pliku graficznego.",
+      "file_empty": "Przesłany plik jest pusty.",
+      "file_too_large": "Zdjęcie jest za duże (maksymalnie 5 MB).",
+      "invalid_format": "Nieprawidłowy format pliku graficznego.",
+      "invalid_or_corrupted": "Plik nie jest poprawnym zdjęciem lub jest uszkodzony."
     }
   },
   "charts": {
