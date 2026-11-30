@@ -7,7 +7,15 @@ from django.urls import reverse
 from django.contrib.auth import get_user_model
 
 User = get_user_model()
-
+@override_settings(
+    REST_FRAMEWORK={
+        **settings.REST_FRAMEWORK,
+        "DEFAULT_THROTTLE_RATES": {
+            **settings.REST_FRAMEWORK.get("DEFAULT_THROTTLE_RATES", {}),
+            "register": "1000/minute",
+        },
+    }
+)
 class UserRegistrationTests(APITestCase):
 
     def setUp(self):
