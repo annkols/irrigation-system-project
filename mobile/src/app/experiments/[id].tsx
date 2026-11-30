@@ -1,19 +1,61 @@
 
 import { useEffect, useState } from "react";
 import { useLocalSearchParams } from "expo-router";
-import {
-    ActivityIndicator,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View,
-} from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { getExperiment } from "@/api/experiments";
 import { getLatestMeasurement } from "@/api/measurements";
 
 import type { Measurement } from "@/types/measurements";
 import type { Experiment } from "@/types/experiments";
+
+import ExperimentMeasurementCard, { type MeasurementItem } from "@/components/experiment_detail_card";
+import { experimentDetailStyles } from "@/styles/experiment-detail"
+
+const placeholderMeasurements: MeasurementItem[] = [
+    {
+        id: "1",
+        name: "Temperatura powietrza",
+        icon: "thermometer",
+        value: "22°C",
+        lastMeasurement: "24.11.2026 15:01",
+    },
+    {
+        id: "2",
+        name: "Wilgotność gleby",
+        icon: "water-outline",
+        value: "35%",
+        lastMeasurement: "24.11.2026 15:01",
+    },
+    {
+        id: "3",
+        name: "Wilgotność powietrza",
+        icon: "cloud-outline",
+        value: "27%",
+        lastMeasurement: "24.11.2026 15:01",
+    },
+    {
+        id: "4",
+        name: "Natężenie światła",
+        icon: "white-balance-sunny",
+        value: null,
+        lastMeasurement: null,
+    },
+    {
+        id: "5",
+        name: "Temperatura gleby",
+        icon: "thermometer-lines",
+        value: null,
+        lastMeasurement: null,
+    },
+    {
+        id: "6",
+        name: "Ciśnienie",
+        icon: "gauge",
+        value: null,
+        lastMeasurement: null,
+    },
+];
 
 function formatMeasurement(value: number | null, unit: string) {
 
@@ -78,12 +120,12 @@ export default function ExperimentDetails() {
     }, [id]);
 
     if (loading) {
-        return <ActivityIndicator size="large" style={styles.center} />;
+        return <ActivityIndicator size="large"/>;
     }
 
     if (error) {
         return (
-            <View style={styles.center}>
+            <View>
                 <Text>{error}</Text>
             </View>
         );
@@ -94,84 +136,20 @@ export default function ExperimentDetails() {
     }
 
     return (
-        <ScrollView style={styles.container}>
+         <View style={experimentDetailStyles.container}>
+            
+            <View style={experimentDetailStyles.content}>
 
-            <Text style={styles.title}>{experiment.name}</Text>
-            <Text>Roślina: {experiment.plant_name}</Text>
-            <Text>Status: {experiment.status}</Text>
-            <Text>{experiment.description}</Text>
+                <Text>{experiment.name}</Text>
+                <Text>Roślina: {experiment.plant_name}</Text>
+                <Text>Status: {experiment.status}</Text>
+                <Text>{experiment.description}</Text>
 
-            <Text style={styles.subtitle}>Ostatni pomiar</Text>
-
-            {measurement ? (
-                <View style={styles.measurements}>
-
-                    <Text>Doniczka: {measurement.pot_number}</Text>
-
-                    <Text>
-                        Wilgotność gleby: {formatMeasurement(measurement.moisture_percent, "%")}
-                    </Text>
-
-                    <Text>
-                        Temperatura gleby: {formatMeasurement(measurement.soil_temperature, "°C")}
-                    </Text>
-
-                    <Text>
-                        Temperatura powietrza: {formatMeasurement(measurement.air_temperature, "°C")}
-                    </Text>
-
-                    <Text>
-                        Wilgotność powietrza: {formatMeasurement(measurement.air_humidity, "%")}
-                    </Text>
-
-                    <Text>
-                        Ciśnienie: {formatMeasurement(measurement.pressure_hpa, "hPa")}
-                    </Text>
-
-                    <Text>
-                        Natężenie światła: {formatMeasurement(measurement.light_lux, "lux")}
-                    </Text>
-
-                    <Text>
-                        Pompa: {measurement.pump_on ? "Włączona" : "Wyłączona"}
-                    </Text>
-
-                    <Text>
-                        Data pomiaru: {new Date(measurement.created_at).toLocaleString("pl-PL")}
-                    </Text>
-
-                </View>
-            ) : (
-                <Text>Brak pomiarów dla tego eksperymentu.</Text>
-            )}
-
-        </ScrollView>
+                <Text>Ostatni pomiar</Text>
+                <ExperimentMeasurementCard
+                        measurements={placeholderMeasurements}
+                    />
+            </View>
+        </View>
     );
 }
-
-const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-        padding: 20,
-    },
-    center: {
-        flex: 1,
-        justifyContent: "center",
-        alignItems: "center",
-    },
-    title: {
-        fontSize: 24,
-        fontWeight: "bold",
-        marginBottom: 12,
-    },
-    subtitle: {
-        fontSize: 20,
-        fontWeight: "bold",
-        marginTop: 24,
-        marginBottom: 12,
-    },
-    measurements: {
-        gap: 12,
-        paddingBottom: 30,
-    },
-});

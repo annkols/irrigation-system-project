@@ -4,15 +4,25 @@ import {
     View,
     Text,
     TextInput,
-    Button,
-    StyleSheet,
-} from "react-native";
-
+    Pressable,
+    KeyboardAvoidingView,
+    Platform,
+    ScrollView,
+    Image } from "react-native";
+import { Button } from "react-native-paper";
+import { useRouter } from "expo-router";
 import { useAuth } from "@/context/auth_context";
+import { loginScreenStyles } from "@/styles/login-screen";
+import { theme } from "@/styles/theme";
+import { globalStyles } from "@/styles/global-styles";
+
+const logoSource = require("../../assets/images/logo-color.png");
+const nameSource = require("../../assets/images/name-color.png");
 
 export default function Index() {
 
     const { signIn } = useAuth();
+    const router = useRouter()
 
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
@@ -28,9 +38,7 @@ export default function Index() {
             await signIn(email.trim(), password);
         } catch (error) {
             setError(
-                error instanceof Error
-                    ? error.message
-                    : "Login failed"
+                "Nie udało się zweryfikować użytkownika. Sprawdź e-mail i hasło, a następnie spróbuj ponownie."
             );
         } finally {
             setLoading(false);
@@ -39,63 +47,84 @@ export default function Index() {
 
 
     return (
-        <View style={styles.container}>
+        <KeyboardAvoidingView
+            style={loginScreenStyles.container}
+            behavior={Platform.OS === "android" ? "padding" : undefined}
+        >
+            <ScrollView
+                contentContainerStyle={loginScreenStyles.content}
+                keyboardShouldPersistTaps="handled"
+            >
+                <Pressable
+                    onPress={() => router.replace("/")}
+                    accessibilityRole="button"
+                    accessibilityLabel="Plantstalker"
+                    style={loginScreenStyles.logo}
+                >
+                    <Image
+                        source={logoSource}
+                        style={loginScreenStyles.logoImage}
+                    />
 
-            <Text style={styles.title}>Login</Text>
+                    <Image
+                        source={nameSource}
+                        style={loginScreenStyles.nameImage}
+                    />
+                </Pressable>
 
-            <TextInput
-                style={styles.input}
-                placeholder="Email"
-                value={email}
-                onChangeText={setEmail}
-                autoCapitalize="none"
-                keyboardType="email-address"
-                autoComplete="email"
-            />
+                <View style={loginScreenStyles.form}>
+                    <Text style={globalStyles.loginTitle}>
+                        Logowanie
+                        </Text>
+                    <View style={loginScreenStyles.input}>
+                        <TextInput
+                            placeholder="Email"
+                            value={email}
+                            onChangeText={setEmail}
+                            autoCapitalize="none"
+                            keyboardType="email-address"
+                            autoComplete="email"
+                            style={[loginScreenStyles.inputField, error ? loginScreenStyles.inputFieldError : null]}
+                        />
 
-            <TextInput
-                style={styles.input}
-                placeholder="Password"
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry
-                autoComplete="current-password"
-            />
+                        <TextInput
+                            placeholder="Password"
+                            value={password}
+                            onChangeText={setPassword}
+                            secureTextEntry
+                            autoComplete="current-password"
+                            style={[loginScreenStyles.inputField, error ? loginScreenStyles.inputFieldError : null]}
+                            
+                        />
+                    </View>
 
-            <Button
-                title={loading ? "Logging in..." : "Login"}
-                onPress={handleLogin}
-                disabled={loading}
-            />
+                    {error ? (
+                        <View style={loginScreenStyles.errorContainer}>
+                            <Text style={loginScreenStyles.errorText}>
+                                {error}
+                            </Text>
+                        </View>
+                    ) : null}
+                    <Text style={globalStyles.secondaryText}>Nie pamiętasz hasła?</Text>
 
-            {error ? (
-                <Text style={styles.error}>{error}</Text>
-            ) : null}
+                    <View style={loginScreenStyles.buttonView}>
+                        <Button
+                            mode="contained"
+                            style={[globalStyles.button, loginScreenStyles.buttonView]}
+                            buttonColor={theme.colors.primary}
+                            textColor={theme.colors.onPrimary}
+                            loading={loading}
+                            disabled={loading}
+                            onPress={handleLogin}
+                        >
+                            {loading ? "Logowanie..." : "Zaloguj się"}
+                        </Button>
+                    </View>
 
-        </View>
+
+                    <Text style={[globalStyles.tertiaryText, globalStyles.centerText]} >© Katedra Agronomii · Uniwersytet Przyrodniczy w Poznaniu</Text>
+                </View>
+            </ScrollView>
+        </KeyboardAvoidingView>
     );
 }
-
-const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-        justifyContent: "center",
-        padding: 24,
-    },
-    title: {
-        fontSize: 26,
-        fontWeight: "bold",
-        marginBottom: 24,
-    },
-    input: {
-        borderWidth: 1,
-        borderColor: "#999",
-        borderRadius: 6,
-        padding: 12,
-        marginBottom: 16,
-    },
-    error: {
-        color: "red",
-        marginTop: 16,
-    },
-});

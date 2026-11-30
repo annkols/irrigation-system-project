@@ -1,22 +1,20 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "expo-router";
-import {
-    ActivityIndicator,
-    FlatList,
-    Pressable,
-    StyleSheet,
-    Text,
-    View,
-} from "react-native";
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { getOwnedExperiments } from "@/api/experiments";
 import type { Experiment } from "@/types/experiments";
 import TestNotificationButton from "@/components/test";
+import { theme } from "@/styles/theme";
+import ExperimentCard from "@/components/experiment_list_card";
+import { experimentListStyles } from "@/styles/experiment-list";
+import { globalStyles } from "@/styles/global-styles";
 
 
 export default function Experiments() {
 
+    
     const router = useRouter();
 
     const [experiments, setExperiments] = useState<Experiment[]>([]);
@@ -58,7 +56,6 @@ export default function Experiments() {
 
     }, []);
 
-
     function openExperiment(id: number) {
 
         router.push({
@@ -68,9 +65,7 @@ export default function Experiments() {
     }
 
     return (
-        <View style={styles.container}>
-
-            <Text style={styles.name}>Lista eksperymentów</Text>
+        <View style={experimentListStyles.container}>
 
             <TestNotificationButton />
 
@@ -79,48 +74,28 @@ export default function Experiments() {
             ) : error ? (
                 <Text>{error}</Text>
             ) : (
-                
+            
                 <FlatList
+                    style={experimentListStyles.container}
+                    contentContainerStyle={experimentListStyles.content}
+
                     data={experiments}
                     keyExtractor={(item) => item.id.toString()}
-                    renderItem={({ item }) => (
-                        <Pressable
-                            style={styles.card}
-                            onPress={() => openExperiment(item.id)}
-                        >
-                            <Text style={styles.name}>{item.name}</Text>
-                            <Text>{item.plant_name}</Text>
-                        </Pressable>
-                    )}
-                    ListEmptyComponent={
-                        <Text>Brak eksperymentów.</Text>
+
+                    ListHeaderComponent={
+                        <Text style={globalStyles.title}>
+                            Wszystkie eksperymenty:
+                        </Text>
                     }
+
+                    renderItem={({ item }) => (
+                        <ExperimentCard
+                            experiment={item}
+                            onPress={() => openExperiment(item.id)}
+                        />
+                    )}
                 />
             )}
-
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-        padding: 20,
-    },
-    title: {
-        fontSize: 24,
-        fontWeight: "bold",
-        marginBottom: 20,
-    },
-    card: {
-        padding: 16,
-        marginBottom: 12,
-        borderWidth: 1,
-        borderColor: "#ccc",
-        borderRadius: 8,
-    },
-    name: {
-        fontSize: 18,
-        fontWeight: "bold",
-    },
-});

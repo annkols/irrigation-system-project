@@ -1,8 +1,11 @@
 
 import { ActivityIndicator, View } from "react-native";
 import { Stack } from "expo-router";
+import { PaperProvider } from "react-native-paper";
 
 import { AuthProvider, useAuth } from "@/context/auth_context";
+import { theme } from "@/styles/theme";
+
 import NotificationManager from "@/components/notification_manager";
 
 function RootNavigator() {
@@ -43,9 +46,11 @@ function RootNavigator() {
 
 export default function RootLayout() {
     return (
-        <AuthProvider>
-            <RootNavigator />
-            <NotificationManager />
-        </AuthProvider>
+        <PaperProvider theme={theme}>
+            <AuthProvider>
+                <RootNavigator />
+                <NotificationManager />
+            </AuthProvider>
+        </PaperProvider>
     );
 }

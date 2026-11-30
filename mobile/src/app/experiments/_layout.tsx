@@ -1,23 +1,18 @@
-
+import { View } from "react-native";
 import { Stack } from "expo-router";
-import LogoutButton from "@/components/logout_button";
+
+import Navbar from "@/components/navbar";
 
 export default function ExperimentsLayout() {
     return (
         <Stack
             screenOptions={{
-                headerRight: () => <LogoutButton />,
-            }}
+                headerShown: true,
+                header: () => <Navbar />,
+        }}
         >
-            <Stack.Screen
-                name="index"
-                options={{ title: "Moje eksperymenty" }}
-            />
-
-            <Stack.Screen
-                name="[id]"
-                options={{ title: "Szczegóły eksperymentu" }}
-            />
+            <Stack.Screen name="index" />
+            <Stack.Screen name="[id]" />
         </Stack>
     );
 }
