@@ -172,6 +172,7 @@
       "emailInvalid": "Wprowadź poprawny adres e-mail.",
       "passwordRequired": "Hasło jest wymagane.",
       "passwordTooShort": "Hasło musi zawierać co najmniej 8 znaków.",
+      "passwordTooLong": "Hasło nie może mieć więcej niż 50 znaków",
       "passwordOnlyNumbers": "Hasło nie może składać się wyłącznie z cyfr.",
       "confirmPassword": "Powtórz hasło.",
       "passwordMismatch": "Hasła nie są zgodne.",

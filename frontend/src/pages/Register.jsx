@@ -42,6 +42,9 @@ function Register({ onClose }) {
     } else if (form.password.length < 8) {
       newErrors.password =
         t("register.errors.passwordTooShort");
+    } else if (form.password.length > 50) {
+      newErrors.password =
+        t("register.errors.passwordTooLong");
     } else if (/^\d+$/.test(form.password)) {
       newErrors.password =
         t("register.errors.passwordOnlyNumbers");
