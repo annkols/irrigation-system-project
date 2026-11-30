@@ -8,18 +8,9 @@ from django.contrib.auth import get_user_model
 
 User = get_user_model()
 
-from django.conf import settings
-from django.test import override_settings
+from unittest.mock import patch
 
-@override_settings(
-    REST_FRAMEWORK={
-        **settings.REST_FRAMEWORK,
-        "DEFAULT_THROTTLE_RATES": {
-            **settings.REST_FRAMEWORK.get("DEFAULT_THROTTLE_RATES", {}),
-            "register": "1000/minute",
-        },
-    }
-)
+@patch("users.views.RegisterView.throttle_classes", [])
 class UserRegistrationTests(APITestCase):
 
     def setUp(self):
