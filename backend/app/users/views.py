@@ -9,7 +9,7 @@ from django.contrib.auth.tokens import default_token_generator
 from django.conf import settings
 from django.utils.encoding import force_str
 from django.utils.http import urlsafe_base64_decode
-
+from django.db import transaction
 from binascii import Error as BinasciiError
 
 import mimetypes
@@ -19,7 +19,7 @@ from .models import DismissedNotification
 
 from datetime import timedelta
 
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import ValidationError,AuthenticationFailed
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework import generics, status
 from rest_framework.response import Response
@@ -46,7 +46,7 @@ from .serializers import (
     UserEditSerializer
 )
 
-from .models import UserProfile
+from .models import (UserProfile,LoginAttempt)
 
 User = get_user_model()
 
@@ -100,10 +100,133 @@ class LoginView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
 
+    MAX_LOGIN_ATTEMPTS = 5
+    LOCKOUT_DURATION = timedelta(minutes=30)
+
+    def get_login_user(self, request):
+        email = request.data.get("email")
+
+        if not isinstance(email, str) or not email.strip():
+            return None
+
+        return User.objects.filter(
+            email__iexact=email.strip()
+        ).first()
+
+    def check_lockout(self, user):
+        with transaction.atomic():
+            attempt = LoginAttempt.objects.select_for_update().filter(
+                user=user
+            ).first()
+
+            if not attempt:
+                return None
+
+            now = timezone.now()
+
+            if attempt.locked_until:
+                if attempt.locked_until > now:
+                    return attempt.locked_until
+
+                attempt.failed_attempts = 0
+                attempt.locked_until = None
+                attempt.save(update_fields=[
+                    "failed_attempts",
+                    "locked_until",
+                    "updated_at"
+                ])
+
+            return None
+
+    def record_failed_login(self, user):
+        with transaction.atomic():
+            attempt, _ = LoginAttempt.objects.get_or_create(user=user)
+
+            attempt = LoginAttempt.objects.select_for_update().get(
+                pk=attempt.pk
+            )
+
+            now = timezone.now()
+
+            if attempt.locked_until and attempt.locked_until > now:
+                return attempt.locked_until
+
+            if attempt.locked_until:
+                attempt.failed_attempts = 0
+                attempt.locked_until = None
+
+            attempt.failed_attempts += 1
+
+            if attempt.failed_attempts >= self.MAX_LOGIN_ATTEMPTS:
+                attempt.locked_until = now + self.LOCKOUT_DURATION
+
+            attempt.save(update_fields=[
+                "failed_attempts",
+                "locked_until",
+                "updated_at"
+            ])
+
+            return attempt.locked_until
+
+    def reset_failed_attempts(self, user):
+        with transaction.atomic():
+            attempt = LoginAttempt.objects.select_for_update().filter(
+                user=user
+            ).first()
+
+            if attempt:
+                attempt.failed_attempts = 0
+                attempt.locked_until = None
+                attempt.save(update_fields=[
+                    "failed_attempts",
+                    "locked_until",
+                    "updated_at"
+                ])
+
     def post(self, request):
+        user_for_attempts = self.get_login_user(request)
+
+        if user_for_attempts:
+            locked_until = self.check_lockout(user_for_attempts)
+
+            if locked_until:
+                return Response(
+                    {
+                        "detail": (
+                            "Too many failed login attempts. "
+                            "Please try again later."
+                        )
+                    },
+                    status=status.HTTP_429_TOO_MANY_REQUESTS
+                )
+
         serializer = LoginSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
+
+        try:
+            serializer.is_valid(raise_exception=True)
+
+        except AuthenticationFailed:
+            if user_for_attempts:
+                locked_until = self.record_failed_login(
+                    user_for_attempts
+                )
+
+                if locked_until and locked_until > timezone.now():
+                    return Response(
+                        {
+                            "detail": (
+                                "Too many failed login attempts. "
+                                "Account temporarily locked for 30 minutes."
+                            )
+                        },
+                        status=status.HTTP_429_TOO_MANY_REQUESTS
+                    )
+
+            raise
+
         user = serializer.validated_data["user"]
+
+        self.reset_failed_attempts(user)
 
         refresh = RefreshToken.for_user(user)
         update_last_login(None, user)
@@ -113,6 +236,7 @@ class LoginView(APIView):
             "refresh": str(refresh),
             "user": UserSerializer(user, context={"request": request}).data,
         })
+
 
 
 class TokenRefreshView(SimpleJWTTokenRefreshView):
