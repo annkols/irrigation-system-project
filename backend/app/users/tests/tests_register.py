@@ -8,6 +8,9 @@ from django.contrib.auth import get_user_model
 
 User = get_user_model()
 
+from unittest.mock import patch
+
+@patch("users.views.RegisterView.throttle_classes", [])
 class UserRegistrationTests(APITestCase):
 
     def setUp(self):
