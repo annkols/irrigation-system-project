@@ -5,6 +5,11 @@ import { useTranslation } from "react-i18next";
 import LocalizedDateInput from "./LocalizedDateInput";
 import TopBar from "./Topbar";
 import PotModal from "./PotModal";
+import {
+  getFullName,
+  getUserLabel,
+  matchesUserName,
+} from "./collaboratorSearchUtils";
 import "../App.css";
 import logo from "./images/logo-color.png";
 import logoName from "./images/name-color.png";
@@ -108,6 +113,7 @@ function Experiment_edit() {
           (baseData.collaborators || []).map((item) => ({
             user_id: item.user?.id ?? item.user_id,
             email: item.user?.email ?? item.user?.username ?? "",
+            name: getFullName(item.user),
             can_edit_experiment: item.can_edit_experiment ?? false,
             can_end_experiment: item.can_end_experiment ?? false,
           }))
@@ -227,16 +233,10 @@ function Experiment_edit() {
 
         const data = await response.json();
         const users = Array.isArray(data) ? data : data.results ?? [];
-        const normalizedQuery = query.toLowerCase();
-
         const results = users.filter((user) => {
           const userId = user.id ?? user.user_id;
-          const email = (user.email ?? "").trim().toLowerCase();
-          const username = (user.username ?? "").trim().toLowerCase();
 
-          const matches =
-            email.includes(normalizedQuery) ||
-            username.includes(normalizedQuery);
+          const matches = matchesUserName(user, query);
 
           const alreadyAdded = collaborators.some(
             (item) => String(item.user_id) === String(userId)
@@ -305,6 +305,7 @@ function Experiment_edit() {
       {
         user_id: userId,
         email: user.email ?? user.username ?? `User ${userId}`,
+        name: getFullName(user),
         can_edit_experiment: false,
         can_end_experiment: false,
       },
@@ -648,7 +649,7 @@ function Experiment_edit() {
                         >
                           {collaboratorResults.map((user) => {
                             const userId = user.id ?? user.user_id;
-                            const email = user.email ?? user.username ?? `User ${userId}`;
+                            const label = getUserLabel(user) || `User ${userId}`;
 
                             return (
                               <button
@@ -659,7 +660,12 @@ function Experiment_edit() {
                                 aria-selected="false"
                                 onClick={() => handleAddCollaborator(user)}
                               >
-                                <span>{email}</span>
+                                <span>
+                                  {label}
+                                  {user.email && getFullName(user) && (
+                                    <small> ({user.email})</small>
+                                  )}
+                                </span>
                                 <span className="exp-collaborator-add-icon">+</span>
                               </button>
                             );
@@ -683,7 +689,8 @@ function Experiment_edit() {
                           >
                             <div className="exp-collaborator-edit-header">
                               <strong>
-                                {collaborator.email ||
+                                {collaborator.name ||
+                                  collaborator.email ||
                                   `User ${collaborator.user_id}`}
                               </strong>
 
