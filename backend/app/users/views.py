@@ -76,6 +76,7 @@ class UserSearchView(generics.ListAPIView):
         queryset = User.objects.filter(is_active=True).select_related("profile")
         searchable_fields = (
             "username__icontains",
+            "email__icontains",
             "first_name__icontains",
             "last_name__icontains",
             "profile__university__icontains",

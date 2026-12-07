@@ -290,7 +290,7 @@
     "can_end":"Może usunąć eksperyment",
     "can_edit": "Może edytować eksperyment",
     "collaborator": "współpracownik",
-    "find_mail":"Wyszukaj użytkownika po e-mailu",
+    "find_mail":"Wyszukaj po imieniu, nazwisku lub e-mailu",
     "experiment": "Doświadczenie",
     "public": "Publiczne",
     "private": "Prywatne",
@@ -357,7 +357,7 @@
   "newExperiment": {
     "UsersNotFound":"Brak pasujących użytkowników.",
     "peopleSearching":"Wyszukiwanie użytkowników...",
-    "enter_email":"Wpisz adres e-mail",
+    "enter_email":"Wpisz imię, nazwisko lub e-mail",
     "control": "Kontrola",
     "unexpectedError": "Wystąpił nieoczekiwany błąd. Spróbuj ponownie.",
     "created": "Doświadczenie i układ doniczek zostały utworzone!",

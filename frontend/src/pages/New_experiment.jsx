@@ -7,6 +7,11 @@ import "../App.css";
 import Sidebar from "./Sidebar";
 import TopBar from "./Topbar";
 import PotModal from "./PotModal";
+import {
+  getFullName,
+  getUserLabel,
+  matchesUserName,
+} from "./collaboratorSearchUtils";
 
 const getAuthHeaders = () => {
   const token = localStorage.getItem("token");
@@ -98,16 +103,11 @@ function New_experiment() {
 
         const data = await response.json();
         const users = Array.isArray(data) ? data : data.results ?? [];
-        const normalizedQuery = query.toLowerCase();
 
         const filteredUsers = users.filter((user) => {
-          const email = (user.email ?? "").trim().toLowerCase();
-          const username = (user.username ?? "").trim().toLowerCase();
           const userId = user.id ?? user.user_id;
 
-          const matches =
-            email.includes(normalizedQuery) ||
-            username.includes(normalizedQuery);
+          const matches = matchesUserName(user, query);
 
           const alreadyAdded = collaborators.some(
             (item) => String(item.user_id) === String(userId)
@@ -160,12 +160,10 @@ function New_experiment() {
         }
 
         const users = Array.isArray(data) ? data : data.results ?? [];
-        const normalizedQuery = query.toLowerCase();
+        const matchingUsers = users.filter((item) => matchesUserName(item, query));
 
-        user = users.find((item) =>
-          (item.email ?? "").trim().toLowerCase() === normalizedQuery ||
-          (item.username ?? "").trim().toLowerCase() === normalizedQuery
-        );
+        // Bez wybrania z listy dodajemy tylko wtedy, gdy wynik jest jednoznaczny.
+        user = matchingUsers.length === 1 ? matchingUsers[0] : undefined;
       }
 
       if (!user) {
@@ -194,6 +192,7 @@ function New_experiment() {
         {
           user_id: userId,
           email: user.email ?? user.username ?? query,
+          name: getFullName(user),
           can_edit_experiment: true,
           can_end_experiment: false,
         },
@@ -674,18 +673,17 @@ function New_experiment() {
                             disabled={addingCollaborator}
                           >
                             <span className="collaborator-suggestion-avatar">
-                              {(user.email ?? user.username ?? "?")
+                              {(getUserLabel(user) || "?")
                                 .charAt(0)
                                 .toUpperCase()}
                             </span>
 
                             <span className="collaborator-suggestion-info">
-                              <strong>{user.email ?? user.username}</strong>
+                              <strong>{getUserLabel(user)}</strong>
 
-                              {user.email && user.username &&
-                                user.email !== user.username && (
-                                  <small>{user.username}</small>
-                                )}
+                              {user.email && getFullName(user) && (
+                                <small>{user.email}</small>
+                              )}
                             </span>
 
                             <span className="collaborator-suggestion-add">+</span>
@@ -721,7 +719,10 @@ function New_experiment() {
                       key={collaborator.user_id}
                     >
                       <div className="collaborator-details">
-                        <strong>{collaborator.email}</strong>
+                        <strong>{collaborator.name || collaborator.email}</strong>
+                        {collaborator.name && collaborator.email && (
+                          <small>{collaborator.email}</small>
+                        )}
 
                         <div className="collaborator-permissions">
                           <label>
