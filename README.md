@@ -289,3 +289,19 @@ docker compose exec web python manage.py loaddata data.json
 ```npm run dev```
 
 frontend uruchomi się pod adresem ```http://localhost:5173```
+
+
+# Mobile
+
+W ramach testowania aplikacji można uruchomić ją w aplikacji Expo Go.
+Aby uruchomić aplikację mobilną w Expo React Native należy przejść do folderu `mobile` i w terminalu wpisać:
+
+```bash
+npm install
+npx expo start
+```
+
+Po uruchomieniu serwera Expo w terminalu pojawi się kod QR.
+- Zeskanuj kod QR za pomocą aplikacji Expo Go
+
+Aby zatrzymać działanie naciśnij `Ctrl + C`.
