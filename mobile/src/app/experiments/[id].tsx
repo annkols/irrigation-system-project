@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useLocalSearchParams } from "expo-router";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useRouter } from "expo-router";
 
 import { getExperiment } from "@/api/experiments";
 import { getLatestMeasurement } from "@/api/measurements";
@@ -10,56 +11,54 @@ import type { Measurement } from "@/types/measurements";
 import type { Experiment } from "@/types/experiments";
 
 import ExperimentMeasurementCard, { type MeasurementItem } from "@/components/experiment_detail_card";
+import ExperimentOverviewCard from "@/components/experiment_overview_card";
 import { experimentDetailStyles } from "@/styles/experiment-detail"
 
-const placeholderMeasurements: MeasurementItem[] = [
-    {
-        id: "1",
-        name: "Temperatura powietrza",
-        icon: "thermometer",
-        value: "22°C",
-        lastMeasurement: "24.11.2026 15:01",
-    },
-    {
-        id: "2",
-        name: "Wilgotność gleby",
-        icon: "water-outline",
-        value: "35%",
-        lastMeasurement: "24.11.2026 15:01",
-    },
-    {
-        id: "3",
-        name: "Wilgotność powietrza",
-        icon: "cloud-outline",
-        value: "27%",
-        lastMeasurement: "24.11.2026 15:01",
-    },
-    {
-        id: "4",
-        name: "Natężenie światła",
-        icon: "white-balance-sunny",
-        value: null,
-        lastMeasurement: null,
-    },
-    {
-        id: "5",
-        name: "Temperatura gleby",
-        icon: "thermometer-lines",
-        value: null,
-        lastMeasurement: null,
-    },
-    {
-        id: "6",
-        name: "Ciśnienie",
-        icon: "gauge",
-        value: null,
-        lastMeasurement: null,
-    },
-];
+function toMeasurementItems(measurement: Measurement): MeasurementItem[] {
 
-function formatMeasurement(value: number | null, unit: string) {
+    const date = new Date(measurement.created_at);
 
-    return value === null ? "Brak danych" : `${value} ${unit}`;
+    const lastMeasurement =
+        `${date.toLocaleDateString("pl-PL")} ${date.toLocaleTimeString("pl-PL", {
+            hour: "2-digit",
+            minute: "2-digit",
+        })}`;
+
+    function item(
+        id: string,
+        name: string,
+        icon: string,
+        value: number | null,
+        unit: string
+    ): MeasurementItem {
+        return {
+            id,
+            name,
+            icon,
+            value: value === null ? null : `${value} ${unit}`,
+            lastMeasurement: value === null ? null : lastMeasurement,
+        };
+    }
+
+    return [
+        item("1", "Temperatura powietrza", "thermometer",
+            measurement.air_temperature, "°C"),
+
+        item("2", "Wilgotność gleby", "water-outline",
+            measurement.moisture_percent, "%"),
+
+        item("3", "Wilgotność powietrza", "cloud-outline",
+            measurement.air_humidity, "%"),
+
+        item("4", "Natężenie światła", "white-balance-sunny",
+            measurement.light_lux, "lx"),
+
+        item("5", "Temperatura gleby", "thermometer-lines",
+            measurement.soil_temperature, "°C"),
+
+        item("6", "Ciśnienie", "gauge",
+            measurement.pressure_hpa, "hPa"),
+    ];
 }
 
 export default function ExperimentDetails() {
@@ -70,6 +69,8 @@ export default function ExperimentDetails() {
     const [measurement, setMeasurement] = useState<Measurement | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+
+    const router= useRouter()
 
     useEffect(() => {
 
@@ -135,21 +136,34 @@ export default function ExperimentDetails() {
         return <Text>Nie znaleziono eksperymentu.</Text>;
     }
 
+    const measurementItems = measurement
+        ? toMeasurementItems(measurement)
+        : [];
+
     return (
-         <View style={experimentDetailStyles.container}>
+         <ScrollView style={experimentDetailStyles.container}>
             
-            <View style={experimentDetailStyles.content}>
+            <View style={experimentDetailStyles.content}>                
+                <ExperimentOverviewCard
+                    name={experiment.name}
+                    plantName={experiment.plant_name || "-"}
+                    progress={21}
+                    collaborators={[
+                        "user1@example.com",
+                        "user2@example.com",
+                        "user3@example.com",
+                        "user4@example.com",
+                    ]}
+                />
 
-                <Text>{experiment.name}</Text>
-                <Text>Roślina: {experiment.plant_name}</Text>
-                <Text>Status: {experiment.status}</Text>
-                <Text>{experiment.description}</Text>
-
-                <Text>Ostatni pomiar</Text>
-                <ExperimentMeasurementCard
-                        measurements={placeholderMeasurements}
+                {measurement ? (
+                    <ExperimentMeasurementCard
+                        measurements={measurementItems}
                     />
+                ) : (
+                    <Text>Brak dostępnych pomiarów.</Text>
+                )}
             </View>
-        </View>
+        </ScrollView>
     );
 }

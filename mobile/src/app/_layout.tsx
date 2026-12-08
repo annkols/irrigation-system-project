@@ -4,9 +4,12 @@ import { Stack } from "expo-router";
 import { PaperProvider } from "react-native-paper";
 
 import { AuthProvider, useAuth } from "@/context/auth_context";
+import { NotificationProvider } from "@/context/notif_context";
+
 import { theme } from "@/styles/theme";
 
 import NotificationManager from "@/components/notification_manager";
+
 
 function RootNavigator() {
     const { isAuthenticated, loading } = useAuth();
@@ -48,8 +51,10 @@ export default function RootLayout() {
     return (
         <PaperProvider theme={theme}>
             <AuthProvider>
-                <RootNavigator />
-                <NotificationManager />
+                <NotificationProvider>
+                    <RootNavigator />
+                    <NotificationManager />
+                </NotificationProvider>
             </AuthProvider>
         </PaperProvider>
     );

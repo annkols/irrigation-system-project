@@ -67,8 +67,6 @@ export default function Experiments() {
     return (
         <View style={experimentListStyles.container}>
 
-            <TestNotificationButton />
-
             {loading ? (
                 <ActivityIndicator size="large" />
             ) : error ? (

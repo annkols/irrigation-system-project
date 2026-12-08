@@ -3,16 +3,35 @@ import * as SecureStore from "expo-secure-store";
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
 
+let refreshPromise: Promise<string> | null = null;
+let sessionExpiredHandler: (() => void) | null = null;
+
+export function setSessionExpiredHandler(
+    handler: (() => void) | null
+) {
+    sessionExpiredHandler = handler;
+}
+
 export async function clearTokens() {
     await SecureStore.deleteItemAsync("access_token");
     await SecureStore.deleteItemAsync("refresh_token");
 }
 
-export async function refreshAccessToken(): Promise<string> {
+export async function expireSession() {
+    await clearTokens();
+    sessionExpiredHandler?.();
+}
+
+async function performRefresh(): Promise<string> {
     const refresh = await SecureStore.getItemAsync("refresh_token");
 
-    if (!refresh || !API_URL) {
+    if (!refresh) {
+        await expireSession();
         throw new Error("Session expired");
+    }
+
+    if (!API_URL) {
+        throw new Error("Configure EXPO_PUBLIC_API_URL");
     }
 
     const response = await fetch(`${API_URL}/auth/token/refresh/`, {
@@ -23,8 +42,13 @@ export async function refreshAccessToken(): Promise<string> {
         body: JSON.stringify({ refresh }),
     });
 
-    if (!response.ok) {
+    if (response.status === 401) {
+        await expireSession();
         throw new Error("Session expired");
+    }
+
+    if (!response.ok) {
+        throw new Error(`Token refresh failed: ${response.status}`);
     }
 
     const data = await response.json();
@@ -41,4 +65,14 @@ export async function refreshAccessToken(): Promise<string> {
     }
 
     return data.access;
+}
+
+export function refreshAccessToken(): Promise<string> {
+    if (!refreshPromise) {
+        refreshPromise = performRefresh().finally(() => {
+            refreshPromise = null;
+        });
+    }
+
+    return refreshPromise;
 }

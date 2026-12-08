@@ -1,14 +1,6 @@
 
 import { useState } from "react";
-import {
-    View,
-    Text,
-    TextInput,
-    Pressable,
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    Image } from "react-native";
+import { View, Text, TextInput, Pressable, KeyboardAvoidingView, Platform, ScrollView, Image } from "react-native";
 import { Button } from "react-native-paper";
 import { useRouter } from "expo-router";
 import { useAuth } from "@/context/auth_context";

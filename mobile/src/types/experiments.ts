@@ -4,5 +4,5 @@ export type Experiment = {
     description: string;
     plant_name: string;
     status: string;
-    started_at: string;
+    started_at: string
 };

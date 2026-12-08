@@ -1,14 +1,10 @@
-
-import {
-    createContext,
-    useContext,
-    useEffect,
-    useState,
-    type ReactNode,
-} from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode,} from "react";
 
 import { login as apiLogin } from "@/api/login";
-import { clearTokens, refreshAccessToken } from "@/api/auth";
+import { clearTokens, refreshAccessToken, setSessionExpiredHandler } from "@/api/auth";
+
+import * as SecureStore from "expo-secure-store";
+import { unregisterPushDevice } from "@/api/notifications";
 
 type AuthContextType = {
     isAuthenticated: boolean;
@@ -22,6 +18,16 @@ const AuthContext = createContext<AuthContextType | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
     const [isAuthenticated, setIsAuthenticated] = useState(false);
     const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        setSessionExpiredHandler(() => {
+            setIsAuthenticated(false);
+        });
+
+        return () => {
+            setSessionExpiredHandler(null);
+        };
+    }, []);
 
     useEffect(() => {
         let active = true;
@@ -58,6 +64,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     async function signOut() {
+        const token = await SecureStore.getItemAsync(
+            "registered_expo_push_token"
+        );
+
+        if (token) {
+            try {
+                await unregisterPushDevice(token);
+            } catch (error) {
+                console.warn("Device unregister failed:", error);
+            }
+
+            await SecureStore.deleteItemAsync(
+                "registered_expo_push_token"
+            );
+        }
+
         await clearTokens();
         setIsAuthenticated(false);
     }
