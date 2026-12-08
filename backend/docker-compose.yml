@@ -29,6 +29,25 @@ services:
     depends_on:
       - db
 
+  notification_scheduler:
+    build: .
+    container_name: greenhouse_notification_scheduler
+    restart: always
+    env_file:
+      - .env
+    volumes:
+      - ./app:/app
+    depends_on:
+      - db
+    command:
+      - sh
+      - -c
+      - |
+        while true; do
+          python manage.py dispatch_notifications
+          sleep 300
+        done
+
 volumes:
   postgres_data:
   camera_media:
