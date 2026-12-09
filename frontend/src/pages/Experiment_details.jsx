@@ -8,6 +8,7 @@ import TopBar from "./Topbar";
 import ExperimentChart from "./ExperimentChart";
 import PotComparisonChart from "./PotComparisonChart";
 import { useTranslation } from "react-i18next";
+import AuthenticatedImage from "../components/AuthenticatedImage";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL;
 const MEASUREMENT_REFRESH_MS = 10000;
@@ -107,57 +108,6 @@ const compressNoteImage = async file => {
 
   throw new NoteImageUploadError();
 };
-
-function AuthenticatedImage({ src, onImageClick, onRequestError, ...imageProps }) {
-  const [objectUrl, setObjectUrl] = useState(null);
-  const onRequestErrorRef = useRef(onRequestError);
-
-  useEffect(() => {
-    onRequestErrorRef.current = onRequestError;
-  }, [onRequestError]);
-
-  useEffect(() => {
-    if (!src) return undefined;
-
-    const controller = new AbortController();
-    let currentObjectUrl = null;
-
-    const loadImage = async () => {
-      try {
-        const token = localStorage.getItem('token');
-        const response = await fetch(src, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-          signal: controller.signal,
-        });
-        if (!response.ok) throw new Error(String(response.status));
-
-        const blob = await response.blob();
-        currentObjectUrl = URL.createObjectURL(blob);
-        setObjectUrl(currentObjectUrl);
-      } catch (error) {
-        if (error.name !== 'AbortError') {
-          setObjectUrl(null);
-          onRequestErrorRef.current?.(error);
-        }
-      }
-    };
-
-    loadImage();
-
-    return () => {
-      controller.abort();
-      if (currentObjectUrl) URL.revokeObjectURL(currentObjectUrl);
-    };
-  }, [src]);
-
-  return (
-    <img
-      {...imageProps}
-      src={objectUrl || undefined}
-      onClick={objectUrl && onImageClick ? () => onImageClick(objectUrl) : undefined}
-    />
-  );
-}
 
 const irrigationCommands = [
   { command: "ON", labelKey: "experimentDetails.irrigationOn" },

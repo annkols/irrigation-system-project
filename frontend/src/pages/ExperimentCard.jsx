@@ -1,8 +1,10 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import AuthenticatedImage from "../components/AuthenticatedImage";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL;
+const CAMERA_FRAME_REFRESH_MS = 10000;
 
 export default function ExperimentCard({
 
@@ -20,7 +22,17 @@ export default function ExperimentCard({
         return [...new Set(available)].sort((a, b) => a - b);
     }, [experiment.pot_numbers, measurements]);
     const [selectedPot, setSelectedPot] = useState(null);
+    const [cameraImageAvailable, setCameraImageAvailable] = useState(false);
+    const [cameraFrameRefreshKey, setCameraFrameRefreshKey] = useState(() => Date.now());
     const activePot = potNumbers.includes(selectedPot) ? selectedPot : potNumbers[0] ?? null;
+
+    useEffect(() => {
+        const refreshTimer = window.setInterval(() => {
+            setCameraFrameRefreshKey(Date.now());
+        }, CAMERA_FRAME_REFRESH_MS);
+
+        return () => window.clearInterval(refreshTimer);
+    }, []);
 
     const latestAirTemperature = measurements.find(
         (measurement) => measurement.air_temperature != null
@@ -91,17 +103,16 @@ export default function ExperimentCard({
 
             <div className="card-image">
 
-                <img
-                    src={`${API_BASE_URL}/experiments/${experiment.id}/frames/latest/image/`}
+                <AuthenticatedImage
+                    src={`${API_BASE_URL}/experiments/${experiment.id}/frames/latest/image/?refresh=${cameraFrameRefreshKey}`}
                     alt={t("experimentCard.latestFrame")}
                     className="camera-stream"
-                    onError={e => {
-                        e.target.style.display = 'none';
-                        e.target.nextElementSibling?.classList.add('card-image-placeholder-visible');
-                    }}
+                    preserveOnError
+                    onLoad={() => setCameraImageAvailable(true)}
+                    onError={() => setCameraImageAvailable(false)}
                 />
 
-                <div className="card-image-placeholder">
+                <div className={`card-image-placeholder ${!cameraImageAvailable ? 'card-image-placeholder-visible' : ''}`}>
                     <span className="material-symbols-outlined">photo_camera</span>
                 </div>
 

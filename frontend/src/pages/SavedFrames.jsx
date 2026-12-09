@@ -6,6 +6,7 @@ import "../App.css";
 import Sidebar from "./Sidebar";
 import TopBar from "./Topbar";
 import { useTranslation } from "react-i18next";
+import AuthenticatedImage from "../components/AuthenticatedImage";
 
 
 const API_BASE_URL = import.meta.env.VITE_API_URL;
@@ -145,7 +146,7 @@ export default function SavedFrames() {
                     className="frame-preview-btn"
                     onClick={() => setSelectedFrame(frame)}
                   >
-                    <img src={frame.image_url} alt={t('savedFrames.frameAlt', { id: frame.id })} />
+                    <AuthenticatedImage src={frame.image_url} alt={t('savedFrames.frameAlt', { id: frame.id })} />
                   </button>
                   <div className="frame-card-footer">
                     <div>
@@ -182,7 +183,7 @@ export default function SavedFrames() {
               >
                 <span className="material-symbols-outlined">close</span>
               </button>
-              <img src={selectedFrame.image_url} alt={t('savedFrames.frameAlt', { id: selectedFrame.id })} />
+              <AuthenticatedImage src={selectedFrame.image_url} alt={t('savedFrames.frameAlt', { id: selectedFrame.id })} />
             </div>
           </div>
         )}
