@@ -8,6 +8,7 @@ import TopBar from "./Topbar";
 import ExperimentChart from "./ExperimentChart";
 import PotComparisonChart from "./PotComparisonChart";
 import { useTranslation } from "react-i18next";
+import AuthenticatedImage from "../components/AuthenticatedImage";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL;
 const MEASUREMENT_REFRESH_MS = 10000;
@@ -107,49 +108,6 @@ const compressNoteImage = async file => {
 
   throw new NoteImageUploadError();
 };
-
-function AuthenticatedImage({ src, onImageClick, ...imageProps }) {
-  const [objectUrl, setObjectUrl] = useState(null);
-
-  useEffect(() => {
-    if (!src) return undefined;
-
-    const controller = new AbortController();
-    let currentObjectUrl = null;
-
-    const loadImage = async () => {
-      try {
-        const token = localStorage.getItem('token');
-        const response = await fetch(src, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-          signal: controller.signal,
-        });
-        if (!response.ok) return;
-
-        const blob = await response.blob();
-        currentObjectUrl = URL.createObjectURL(blob);
-        setObjectUrl(currentObjectUrl);
-      } catch (error) {
-        if (error.name !== 'AbortError') setObjectUrl(null);
-      }
-    };
-
-    loadImage();
-
-    return () => {
-      controller.abort();
-      if (currentObjectUrl) URL.revokeObjectURL(currentObjectUrl);
-    };
-  }, [src]);
-
-  return (
-    <img
-      {...imageProps}
-      src={objectUrl || undefined}
-      onClick={objectUrl && onImageClick ? () => onImageClick(objectUrl) : undefined}
-    />
-  );
-}
 
 const irrigationCommands = [
   { command: "ON", labelKey: "experimentDetails.irrigationOn" },
@@ -1366,24 +1324,21 @@ function Experiment_details() {
               <div className="exp-camera-main">
                 <div className="exp-camera-frame-wrap">
                   {selectedCameraPot != null && (
-                    <img
+                    <AuthenticatedImage
                       key={`${selectedCameraPot}-${cameraFrameRefreshKey}`}
                       src={`${API_BASE_URL}/experiments/${id}/frames/latest/image/?pot_number=${selectedCameraPot}&refresh=${cameraFrameRefreshKey}`}
                       alt={t('experimentDetails.latestFrameAlt', { pot: selectedCameraPot })}
                       className="exp-camera-stream"
-                      onLoad={e => {
+                      onLoad={() => {
                         setCameraFrameAvailable(true);
-                        e.target.style.display = '';
-                        e.target.nextElementSibling?.classList.remove('exp-camera-placeholder-visible');
                       }}
-                      onError={e => {
+                      onError={() => {
                         setCameraFrameAvailable(false);
-                        e.target.style.display = 'none';
-                        e.target.nextElementSibling?.classList.add('exp-camera-placeholder-visible');
                       }}
+                      onRequestError={() => setCameraFrameAvailable(false)}
                     />
                   )}
-                  <div className={`exp-camera-placeholder ${selectedCameraPot == null ? 'exp-camera-placeholder-visible' : ''}`}>
+                  <div className={`exp-camera-placeholder ${selectedCameraPot == null || !cameraFrameAvailable ? 'exp-camera-placeholder-visible' : ''}`}>
                     <span className="material-symbols-outlined">photo_camera</span>
                     <span>{t('experimentDetails.noCameraFeed')}</span>
                   </div>

@@ -136,6 +136,21 @@ class ExperimentDesignView(APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
+        # The edit form does not manage cameras yet.  Omitting
+        # `camera_assignments` must therefore mean "keep the current
+        # assignments", not "remove every camera".  Pots are recreated below,
+        # so remember the camera-to-pot-label mapping before the cascade
+        # deletes the old pot records.
+        preserve_camera_assignments = "camera_assignments" not in data
+        camera_assignments = data.get("camera_assignments", [])
+        if preserve_camera_assignments:
+            camera_assignments = list(
+                experiment.camera_assignments.values(
+                    "camera_id",
+                    "pot__label",
+                )
+            )
+
         factor_definitions = data["factors"]
         repetitions = data["repetitions"]
         possible_pot_count = repetitions
@@ -273,20 +288,28 @@ class ExperimentDesignView(APIView):
                 )
 
         used_camera_ids = set()
-        for assignment_data in data.get("camera_assignments", []):
+        for assignment_data in camera_assignments:
             camera_id = assignment_data["camera_id"]
             if camera_id in used_camera_ids:
                 raise ValidationError({"camera_assignments": "Jedna kamera nie może obserwować dwóch doniczek."})
             used_camera_ids.add(camera_id)
-            pot = pots_by_label.get(assignment_data["pot_label"].casefold())
+            pot_label = assignment_data.get("pot_label", assignment_data.get("pot__label", ""))
+            pot = pots_by_label.get(pot_label.casefold())
             if not pot:
+                # If the user changed the plan and removed a pot, an existing
+                # assignment to that pot cannot be preserved. Explicit camera
+                # assignments are still validated strictly.
+                if preserve_camera_assignments:
+                    continue
                 raise ValidationError({"camera_assignments": "Przypisano kamerę do nieistniejącej doniczki."})
             try:
-                camera = CameraDevice.objects.get(
+                camera_query = CameraDevice.objects.filter(
                     pk=camera_id,
                     sensor_set_id=experiment.sensor_set_id,
-                    is_active=True,
                 )
+                if not preserve_camera_assignments:
+                    camera_query = camera_query.filter(is_active=True)
+                camera = camera_query.get()
             except CameraDevice.DoesNotExist:
                 raise ValidationError({
                     "camera_assignments": "Kamera nie istnieje, jest nieaktywna albo należy do innego zestawu."
