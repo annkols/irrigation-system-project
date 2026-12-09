@@ -6,7 +6,9 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from .models import Experiment, PotHardwareAssignment
+from camera_frames.models import CameraDevice
+
+from .models import Experiment, ExperimentCameraAssignment, PotHardwareAssignment
 
 
 class ExperimentDesignApiTests(APITestCase):
@@ -97,6 +99,51 @@ class ExperimentDesignApiTests(APITestCase):
             PotHardwareAssignment.objects.filter(pot__experiment=self.experiment).count(),
             3,
         )
+
+    def test_edit_without_camera_assignments_preserves_existing_camera(self):
+        camera = CameraDevice.objects.create(
+            name="Camera 1",
+            sensor_set_id=self.experiment.sensor_set_id,
+            token_hash=CameraDevice.hash_token("camera-token"),
+        )
+        initial_payload = {
+            "factors": [{
+                "name": "Drought",
+                "levels": [
+                    {"label": "control", "is_reference": True},
+                    {"label": "stress", "is_reference": False},
+                ],
+            }],
+            "repetitions": 1,
+            "camera_assignments": [{"camera_id": camera.id, "pot_label": "P1"}],
+        }
+        response = self.client.put(self.url, initial_payload, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        old_pot_id = ExperimentCameraAssignment.objects.get(
+            experiment=self.experiment,
+            camera=camera,
+        ).pot_id
+
+        # This is the payload currently sent by the edit form: camera data is
+        # omitted because that form does not expose camera controls.
+        response = self.client.put(
+            self.url,
+            {
+                "factors": initial_payload["factors"],
+                "repetitions": 1,
+                "pot_assignments": [{"label": "P1", "is_monitored": True}],
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        assignment = ExperimentCameraAssignment.objects.get(
+            experiment=self.experiment,
+            camera=camera,
+        )
+        self.assertEqual(assignment.pot.label, "P1")
+        self.assertNotEqual(assignment.pot_id, old_pot_id)
 
     def test_active_config_resolves_pot_from_physical_hardware_ids(self):
         design_response = self.client.put(
