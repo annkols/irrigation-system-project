@@ -63,7 +63,7 @@ export default function SavedFrames() {
 
         if (!cancelled) {
           setExperiment(data);
-          setCanEdit(data.can_edit_experiment === true);
+          setCanEdit(data.can_manage_frames === true);
         }
       } catch (error) {
         if (!cancelled) {
