@@ -134,6 +134,7 @@ class ExperimentSerializer(serializers.ModelSerializer):
     keywords = KeywordListField(required=True)
     pot_numbers = serializers.SerializerMethodField()
     collaborators = serializers.SerializerMethodField()
+    can_manage_frames = serializers.SerializerMethodField()
     def get_collaborators(self, obj):
         memberships = obj.collaborator_memberships.select_related(
             "user",
@@ -174,6 +175,7 @@ class ExperimentSerializer(serializers.ModelSerializer):
             'status',
             'is_public',
             'pot_numbers',
+            'can_manage_frames',
         ]
         read_only_fields = ['id', 'owner', 'status', 'created_at']
 
@@ -190,6 +192,18 @@ class ExperimentSerializer(serializers.ModelSerializer):
             .order_by("position")
             .values_list("position", flat=True)
         )
+
+    def get_can_manage_frames(self, obj):
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if not user or not user.is_authenticated:
+            return False
+        if user.is_superuser or obj.owner_id == user.id:
+            return True
+        return obj.collaborator_memberships.filter(
+            user=user,
+            can_manage_frames=True,
+        ).exists()
 
     def create(self, validated_data):
         keyword_names = validated_data.pop("keywords")
