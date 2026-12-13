@@ -183,6 +183,34 @@ class CameraDeviceValidationView(APIView):
         })
 
 
+class CameraDeviceListView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        try:
+            sensor_set_id = int(request.query_params.get("sensor_set_id", ""))
+            if sensor_set_id < 1:
+                raise ValueError
+        except (TypeError, ValueError):
+            return Response(
+                {"code": "invalid_sensor_set", "detail": "sensor_set_id must be a positive integer."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        cameras = CameraDevice.objects.filter(
+            sensor_set_id=sensor_set_id,
+            is_active=True,
+        ).order_by("name", "id")
+
+        return Response([
+            {
+                "id": camera.pk,
+                "name": camera.name,
+            }
+            for camera in cameras
+        ])
+
+
 class LatestExperimentFrameImageView(APIView):
     permission_classes = [IsAuthenticated, CanViewExperiment]
 

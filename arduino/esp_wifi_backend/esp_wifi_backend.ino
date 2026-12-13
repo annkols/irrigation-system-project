@@ -12,6 +12,12 @@ int lastForwardedCommandIds[POT_CHANNEL_COUNT] = {};
 String lastForwardedConfig = "";
 bool assignmentReady = false;
 
+const size_t MAX_PAYLOAD = 512;
+char serialBuf[MAX_PAYLOAD + 1];
+size_t serialLen = 0;
+bool droppingLongLine = false;
+
+
 void setup() {
   // Mega może wysłać kilka rekordów jeden po drugim. W czasie wykonywania HTTPS
   // POST ESP nie czyta UART, dlatego powiększony bufor chroni kolejne rekordy.
@@ -24,17 +30,53 @@ void setup() {
 }
 
 void loop() {
-  if (Serial.available()) {
-    String payload = Serial.readStringUntil('\n'); payload.trim();
-    if (payload.startsWith("{")) sendToBackend(payload);
+  readSerialPayload();
+
+  if (lastConfigCheckAt == 0 ||
+      millis() - lastConfigCheckAt >= configCheckIntervalMs) {
+    lastConfigCheckAt = millis();
+    fetchSensorConfigs();
   }
-  if (lastConfigCheckAt == 0 || millis() - lastConfigCheckAt >= configCheckIntervalMs) {
-    lastConfigCheckAt = millis(); fetchSensorConfigs();
-  }
-  if (lastCommandCheckAt == 0 || millis() - lastCommandCheckAt >= commandCheckIntervalMs) {
-    lastCommandCheckAt = millis(); fetchPumpCommands();
+
+  if (lastCommandCheckAt == 0 ||
+      millis() - lastCommandCheckAt >= commandCheckIntervalMs) {
+    lastCommandCheckAt = millis();
+    fetchPumpCommands();
   }
 }
+
+void readSerialPayload() {
+  while (Serial.available() > 0) {
+    char c = Serial.read();
+    if (c == '\n') {
+      if (!droppingLongLine) {
+        if (serialLen > 0 && serialBuf[serialLen - 1] == '\r') {
+          serialLen--;
+        }
+        serialBuf[serialLen] = '\0';
+        String payload(serialBuf);
+        payload.trim();
+        if (payload.startsWith("{")) {
+          sendToBackend(payload);
+        }
+      }
+      serialLen = 0;
+      droppingLongLine = false;
+      continue;
+    }
+    if (droppingLongLine) {
+      continue;
+    }
+    if (serialLen < MAX_PAYLOAD) {
+      serialBuf[serialLen++] = c;
+    } else {
+      Serial.println("BLAD: rekord Serial przekracza 512 bajtow — odrzucam linie");
+      serialLen = 0;
+      droppingLongLine = true;
+    }
+  }
+}
+
 
 bool ensureWifi() {
   if (WiFi.status() == WL_CONNECTED) return true;

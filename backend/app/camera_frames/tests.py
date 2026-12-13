@@ -113,6 +113,39 @@ class CameraFrameApiTests(APITestCase):
         self.assertEqual(response.data["id"], self.camera_device.pk)
         self.assertEqual(response.data["name"], self.camera_device.name)
 
+    def test_authenticated_user_can_list_active_cameras_for_hardware_set(self):
+        CameraDevice.objects.create(
+            name="Inactive camera",
+            sensor_set_id=1,
+            token_hash=CameraDevice.hash_token("inactive-token"),
+            is_active=False,
+        )
+        CameraDevice.objects.create(
+            name="Camera from another set",
+            sensor_set_id=2,
+            token_hash=CameraDevice.hash_token("other-set-token"),
+        )
+        self.client.force_authenticate(user=self.user)
+
+        response = self.client.get(
+            reverse("camera-device-list"),
+            {"sensor_set_id": 1},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.data,
+            [{"id": self.camera_device.pk, "name": self.camera_device.name}],
+        )
+
+    def test_camera_list_requires_authentication(self):
+        response = self.client.get(
+            reverse("camera-device-list"),
+            {"sensor_set_id": 1},
+        )
+
+        self.assertIn(response.status_code, (401, 403))
+
     def test_camera_validation_rejects_wrong_hardware_set(self):
         self.client.force_authenticate(user=self.user)
 
