@@ -81,6 +81,7 @@ function Experiment_edit() {
   const [selectedPot, setSelectedPot] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [cameras, setCameras] = useState([]);
+  const [availableCameras, setAvailableCameras] = useState([]);
 
   useEffect(() => {
     fetch(`${API_BASE_URL}/experiments/${id}/design/`, {
@@ -214,6 +215,27 @@ function Experiment_edit() {
     setFrequencies(prev => ({ ...prev, [sensor]: value }));
   };
 
+  useEffect(() => {
+    const hardwareSetId = Number(selectedSetup);
+    if (!Number.isInteger(hardwareSetId) || hardwareSetId < 1) {
+      setAvailableCameras([]);
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    fetch(`${API_BASE_URL}/camera/devices/?sensor_set_id=${hardwareSetId}`, {
+      headers: getAuthHeaders(),
+      signal: controller.signal,
+    })
+      .then((response) => response.ok ? response.json() : Promise.reject())
+      .then((data) => setAvailableCameras(Array.isArray(data) ? data : []))
+      .catch((error) => {
+        if (error?.name !== "AbortError") setAvailableCameras([]);
+      });
+
+    return () => controller.abort();
+  }, [selectedSetup]);
+
   const addCamera = () => {
     setCameras((items) => [
       ...items,
@@ -232,29 +254,6 @@ function Experiment_edit() {
   const removeCamera = (index) => {
     setCameras((items) => items.filter((_, current) => current !== index));
     setErrors((current) => ({ ...current, cameras: null }));
-  };
-
-  const verifyCamera = async (index) => {
-    const cameraId = Number(cameras[index]?.camera_id);
-    const hardwareSetId = Number(selectedSetup);
-
-    if (!Number.isInteger(cameraId) || cameraId < 1 || !Number.isInteger(hardwareSetId) || hardwareSetId < 1) {
-      changeCamera(index, { verification: "invalid", camera_name: "" });
-      return;
-    }
-
-    changeCamera(index, { verification: "checking", camera_name: "" });
-    try {
-      const response = await fetch(
-        `${API_BASE_URL}/camera/devices/${cameraId}/validate/?sensor_set_id=${hardwareSetId}`,
-        { headers: getAuthHeaders() }
-      );
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.code || "camera_unavailable");
-      changeCamera(index, { verification: "valid", camera_name: data.name || "" });
-    } catch {
-      changeCamera(index, { verification: "invalid", camera_name: "" });
-    }
   };
 
   useEffect(() => {
@@ -908,17 +907,31 @@ function Experiment_edit() {
                       <div className="designer-row camera-row" key={index}>
                         <label>
                           <span>{t("newExperiment.cameraDevice", { number: index + 1 })}</span>
-                          <input
-                            type="number"
-                            min="1"
+                          <select
                             value={camera.camera_id}
-                            onChange={(event) => changeCamera(index, {
-                              camera_id: event.target.value,
-                              verification: "idle",
-                              camera_name: "",
-                            })}
+                            onChange={(event) => {
+                              const selectedCamera = availableCameras.find(
+                                (item) => String(item.id) === event.target.value
+                              );
+                              changeCamera(index, {
+                                camera_id: event.target.value,
+                                verification: event.target.value ? "valid" : "idle",
+                                camera_name: selectedCamera?.name || "",
+                              });
+                            }}
                             className={errors.cameras ? "input-error" : ""}
-                          />
+                          >
+                            <option value="">{t("newExperiment.selectCamera")}</option>
+                            {availableCameras.map((item) => (
+                              <option
+                                key={item.id}
+                                value={item.id}
+                                disabled={cameras.some((assigned, current) => current !== index && String(assigned.camera_id) === String(item.id))}
+                              >
+                                {item.name}
+                              </option>
+                            ))}
+                          </select>
                         </label>
                         <label>
                           <span>{t("newExperiment.observedPot")}</span>
@@ -934,16 +947,6 @@ function Experiment_edit() {
                           </select>
                         </label>
                         <div className="camera-row-actions">
-                          <button
-                            className="camera-verify-btn"
-                            type="button"
-                            onClick={() => verifyCamera(index)}
-                            disabled={camera.verification === "checking" || !camera.camera_id}
-                          >
-                            {camera.verification === "checking"
-                              ? t("newExperiment.cameraChecking")
-                              : t("newExperiment.cameraVerify")}
-                          </button>
                           <button className="designer-remove" type="button" onClick={() => removeCamera(index)}>
                             {t("newExperiment.removeCamera")}
                           </button>

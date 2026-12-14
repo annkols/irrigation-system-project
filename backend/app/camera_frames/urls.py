@@ -2,6 +2,7 @@ from django.urls import path
 
 from .views import (
     CameraFrameDeleteView,
+    CameraDeviceListView,
     CameraDeviceValidationView,
     CameraFrameImageView,
     CameraFrameUploadView,
@@ -13,6 +14,11 @@ from .views import (
 
 
 urlpatterns = [
+    path(
+        "camera/devices/",
+        CameraDeviceListView.as_view(),
+        name="camera-device-list",
+    ),
     path(
         "camera/devices/<int:pk>/validate/",
         CameraDeviceValidationView.as_view(),
