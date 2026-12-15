@@ -8,3 +8,4 @@ const char* WIFI_PASSWORD = "hasloDoWifi";
 const char* MEASUREMENTS_API_URL = "https://<BACKEND_HOST>/api/measurements/";
 const char* PUMP_COMMAND_API_URL = "https://<BACKEND_HOST>/api/pump-control/latest/";
 const char* ACTIVE_SENSOR_CONFIG_API_URL = "https://<BACKEND_HOST>/api/experiments/active-sensor-config/";
+const char* PUMP_DEVICE_API_KEY = "";

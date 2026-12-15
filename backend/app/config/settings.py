@@ -218,3 +218,8 @@ PASSWORD_RESET_FRONTEND_URL = os.getenv(
     "PASSWORD_RESET_FRONTEND_URL",
     "http://localhost:5173/reset-password"
 )
+
+PUMP_DEVICE_API_KEY = os.environ.get(
+    'PUMP_DEVICE_API_KEY',
+    ''
+)
