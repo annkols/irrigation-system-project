@@ -171,6 +171,7 @@ void fetchPumpCommands() {
     String url = String(PUMP_COMMAND_API_URL) + "?station_number=" + String(assignedStationNumber)
       + "&pot_number=" + String(assignedPotNumbers[channel]);
     http.begin(client, url);
+    http.addHeader("X-Pump-Device-Key",PUMP_DEVICE_API_KEY);
     if (http.GET() == 200) {
       String response = http.getString();
       int id = extractInteger(response, "id");

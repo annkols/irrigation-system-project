@@ -1,5 +1,6 @@
-from django.urls import reverse
 from django.contrib.auth import get_user_model
+from django.test import override_settings
+from django.urls import reverse
 from django.utils import timezone
 
 from datetime import timedelta
@@ -40,6 +41,13 @@ class PumpCommandApiTests(APITestCase):
             label="P1",
             replicate_number=1,
             position=1,
+        )
+        Pot.objects.create(
+            experiment=self.experiment,
+            treatment=treatment,
+            label="P2",
+            replicate_number=2,
+            position=2,
         )
 
         self.client.force_authenticate(user=self.user)
@@ -130,3 +138,33 @@ class PumpCommandApiTests(APITestCase):
         self.assertEqual(response.data['command'], 'AUTO')
         self.assertEqual(response.data['station_number'], 1)
         self.assertEqual(response.data['pot_number'], 2)
+
+    @override_settings(PUMP_DEVICE_API_KEY='test-pump-device-key')
+    def test_device_key_can_read_latest_command(self):
+        PumpCommand.objects.create(
+            command=PumpCommand.Command.AUTO,
+            station_number=1,
+            pot_number=1,
+        )
+        self.client.force_authenticate(user=None)
+
+        response = self.client.get(
+            reverse('pump-command-latest'),
+            HTTP_X_PUMP_DEVICE_KEY='test-pump-device-key',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['command'], 'AUTO')
+
+    @override_settings(PUMP_DEVICE_API_KEY='test-pump-device-key')
+    def test_device_key_is_required_for_anonymous_request(self):
+        PumpCommand.objects.create(
+            command=PumpCommand.Command.AUTO,
+            station_number=1,
+            pot_number=1,
+        )
+        self.client.force_authenticate(user=None)
+
+        response = self.client.get(reverse('pump-command-latest'))
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
