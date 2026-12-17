@@ -104,7 +104,8 @@ export default function ExperimentCard({
             <div className="card-image">
 
                 <AuthenticatedImage
-                    src={`${API_BASE_URL}/experiments/${experiment.id}/frames/latest/image/?refresh=${cameraFrameRefreshKey}`}
+                    key={`${experiment.id}-${activePot ?? "none"}`}
+                    src={`${API_BASE_URL}/experiments/${experiment.id}/frames/latest/image/?pot_number=${activePot ?? ""}&refresh=${cameraFrameRefreshKey}`}
                     alt={t("experimentCard.latestFrame")}
                     className="camera-stream"
                     preserveOnError
@@ -139,7 +140,11 @@ export default function ExperimentCard({
                     <select
                         id={`dashboard-pot-${experiment.id}`}
                         value={activePot ?? ""}
-                        onChange={(event) => setSelectedPot(Number(event.target.value))}
+                        onChange={(event) => {
+                            setCameraImageAvailable(false);
+                            setCameraFrameRefreshKey(Date.now());
+                            setSelectedPot(Number(event.target.value));
+                        }}
                         disabled={!potNumbers.length}
                     >
                         {!potNumbers.length && <option value="">{t("experimentCard.noPots")}</option>}
