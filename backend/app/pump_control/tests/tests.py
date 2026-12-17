@@ -167,4 +167,4 @@ class PumpCommandApiTests(APITestCase):
 
         response = self.client.get(reverse('pump-command-latest'))
 
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
