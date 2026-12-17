@@ -46,7 +46,7 @@ class PumpCommandApiTests(APITestCase):
             experiment=self.experiment,
             treatment=treatment,
             label="P2",
-            replicate_number=1,
+            replicate_number=2,
             position=2,
         )
 
