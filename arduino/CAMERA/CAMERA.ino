@@ -386,7 +386,7 @@ void setup() {
   Serial.print(WiFi.localIP());
   Serial.println(":81/stream");
 
-  startCameraServer();
+  // startCameraServer();
 }
 
 void loop() {
