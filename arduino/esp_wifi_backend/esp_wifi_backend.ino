@@ -103,6 +103,13 @@ void fetchSensorConfigs() {
   int pots[POT_CHANNEL_COUNT] = {};
   String frequencyResponse = "";
 
+  BearSSL::WiFiClientSecure client;
+  client.setInsecure();
+
+  HTTPClient http;
+  String url;
+  url.reserve(256);
+
   for (byte channel = 0; channel < POT_CHANNEL_COUNT; channel++) {
     String moistureId = String(SOIL_MOISTURE_IDS[channel]);
     String temperatureId = String(SOIL_TEMPERATURE_IDS[channel]);
@@ -110,14 +117,28 @@ void fetchSensorConfigs() {
     moistureId.trim(); temperatureId.trim(); pumpId.trim();
     if (moistureId.length() == 0 && temperatureId.length() == 0 && pumpId.length() == 0) continue;
 
-    BearSSL::WiFiClientSecure client; client.setInsecure();
-    HTTPClient http;
-    String url = String(ACTIVE_SENSOR_CONFIG_API_URL)
-      + "?sensor_set_id=" + String(SENSOR_SET_ID);
-    if (moistureId.length() > 0) url += "&soil_moisture_id=" + urlEncode(moistureId.c_str());
-    if (temperatureId.length() > 0) url += "&soil_temperature_id=" + urlEncode(temperatureId.c_str());
-    if (pumpId.length() > 0) url += "&pump_id=" + urlEncode(pumpId.c_str());
-    http.begin(client, url);
+    url = String(ACTIVE_SENSOR_CONFIG_API_URL);
+    url += "?sensor_set_id=";
+    url += SENSOR_SET_ID;
+
+    if (moistureId.length() > 0) {
+      url += "&soil_moisture_id=";
+      url += urlEncode(moistureId.c_str());
+    }
+    if (temperatureId.length() > 0) {
+      url += "&soil_temperature_id=";
+      url += urlEncode(temperatureId.c_str());
+    }
+    if (pumpId.length() > 0) {
+      url += "&pump_id=";
+      url += urlEncode(pumpId.c_str());
+    }
+
+    if (!http.begin(client, url)) {
+      http.end();
+      continue;
+    }
+
     int status = http.GET();
     if (status == 200) {
       String response = http.getString();
@@ -164,13 +185,28 @@ String buildConfig(String response) {
 
 void fetchPumpCommands() {
   if (!assignmentReady || !ensureWifi()) return;
+
+  BearSSL::WiFiClientSecure client;
+  client.setInsecure();
+
+  HTTPClient http;
+  String url;
+  url.reserve(256);
+
   for (byte channel = 0; channel < POT_CHANNEL_COUNT; channel++) {
     if (assignedPotNumbers[channel] < 1) continue;
-    BearSSL::WiFiClientSecure client; client.setInsecure();
-    HTTPClient http;
-    String url = String(PUMP_COMMAND_API_URL) + "?station_number=" + String(assignedStationNumber)
-      + "&pot_number=" + String(assignedPotNumbers[channel]);
-    http.begin(client, url);
+    
+    url = String(PUMP_COMMAND_API_URL);
+    url += "?station_number=";
+    url += assignedStationNumber;
+    url += "&pot_number=";
+    url += assignedPotNumbers[channel];
+
+    if (!http.begin(client, url)) {
+      http.end();
+      continue;
+    }
+
     http.addHeader("X-Pump-Device-Key",PUMP_DEVICE_API_KEY);
     if (http.GET() == 200) {
       String response = http.getString();
