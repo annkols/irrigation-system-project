@@ -3,6 +3,7 @@
 #include <WiFiClientSecureBearSSL.h>
 #include "arduino_secrets.h"
 #include "device_config.h"
+#include <ArduinoJson.h>
 
 unsigned long lastCommandCheckAt = 0, lastConfigCheckAt = 0;
 const unsigned long commandCheckIntervalMs = 5000, configCheckIntervalMs = 30000;
@@ -103,6 +104,13 @@ void fetchSensorConfigs() {
   int pots[POT_CHANNEL_COUNT] = {};
   String frequencyResponse = "";
 
+  BearSSL::WiFiClientSecure client;
+  client.setInsecure();
+
+  HTTPClient http;
+  String url;
+  url.reserve(256);
+
   for (byte channel = 0; channel < POT_CHANNEL_COUNT; channel++) {
     String moistureId = String(SOIL_MOISTURE_IDS[channel]);
     String temperatureId = String(SOIL_TEMPERATURE_IDS[channel]);
@@ -110,24 +118,53 @@ void fetchSensorConfigs() {
     moistureId.trim(); temperatureId.trim(); pumpId.trim();
     if (moistureId.length() == 0 && temperatureId.length() == 0 && pumpId.length() == 0) continue;
 
-    BearSSL::WiFiClientSecure client; client.setInsecure();
-    HTTPClient http;
-    String url = String(ACTIVE_SENSOR_CONFIG_API_URL)
-      + "?sensor_set_id=" + String(SENSOR_SET_ID);
-    if (moistureId.length() > 0) url += "&soil_moisture_id=" + urlEncode(moistureId.c_str());
-    if (temperatureId.length() > 0) url += "&soil_temperature_id=" + urlEncode(temperatureId.c_str());
-    if (pumpId.length() > 0) url += "&pump_id=" + urlEncode(pumpId.c_str());
-    http.begin(client, url);
+    url = String(ACTIVE_SENSOR_CONFIG_API_URL);
+    url += "?sensor_set_id=";
+    url += SENSOR_SET_ID;
+
+    if (moistureId.length() > 0) {
+      url += "&soil_moisture_id=";
+      url += urlEncode(moistureId.c_str());
+    }
+    if (temperatureId.length() > 0) {
+      url += "&soil_temperature_id=";
+      url += urlEncode(temperatureId.c_str());
+    }
+    if (pumpId.length() > 0) {
+      url += "&pump_id=";
+      url += urlEncode(pumpId.c_str());
+    }
+
+    if (!http.begin(client, url)) {
+      http.end();
+      continue;
+    }
+
     int status = http.GET();
     if (status == 200) {
       String response = http.getString();
-      int currentExperiment = extractInteger(response, "experiment_id");
-      int currentStation = extractInteger(response, "sensor_set_id");
-      int currentPot = extractInteger(response, "pot_number");
-      if (currentExperiment > 0 && currentStation > 0 && currentPot > 0
-          && (experiment == 0 || (experiment == currentExperiment && station == currentStation))) {
-        experiment = currentExperiment; station = currentStation; pots[channel] = currentPot;
-        if (frequencyResponse.length() == 0) frequencyResponse = response;
+      JsonDocument doc;
+      DeserializationError error = deserializeJson(doc, response);
+
+      if (error) {
+        Serial.print(F("Błąd parsowania konfiguracji JSON: "));
+        Serial.println(error.c_str());
+      } else {
+        int currentExperiment = doc["experiment_id"] | 0;
+        int currentStation = doc["sensor_set_id"] | 0;
+        int currentPot = doc["pot_number"] | 0;
+
+        if (currentExperiment > 0 && currentStation > 0 && currentPot > 0
+            && (experiment == 0 ||
+                (experiment == currentExperiment && station == currentStation))) {
+          experiment = currentExperiment;
+          station = currentStation;
+          pots[channel] = currentPot;
+
+          if (frequencyResponse.length() == 0) {
+            frequencyResponse = response;
+          }
+        }
       }
     }
     http.end();
@@ -141,44 +178,94 @@ void fetchSensorConfigs() {
     assignedPotNumbers[i] = pots[i];
     assignmentReady = assignmentReady || pots[i] > 0;
   }
-  String config = buildConfig(frequencyResponse);
+
+  if (frequencyResponse.length() == 0) {
+    clearAssignment();
+    return;
+  }
+
+  JsonDocument configDoc;
+  DeserializationError configError = deserializeJson(configDoc, frequencyResponse);
+
+  if (configError) {
+    Serial.print(F("Błąd parsowania zapisanej konfiguracji: "));
+    Serial.println(configError.c_str());
+    clearAssignment();
+    return;
+  }
+
+  String config = buildConfig(configDoc);
   // Wysylaj konfiguracje przy kazdym odswiezeniu. Mega moze zostac zresetowana
   // lub przeprogramowana niezaleznie od ESP i wtedy musi odzyskac przypisania.
   Serial.println(config);
   lastForwardedConfig = config;
 }
 
-String buildConfig(String response) {
+String buildConfig(JsonDocument& doc) {
+  JsonObject frequencies = doc["sensor_frequencies"].as<JsonObject>();
+
   String value = "CONFIG:experiment_id=" + String(assignedExperimentId)
     + ";station_number=" + String(assignedStationNumber);
-  for (byte i = 0; i < POT_CHANNEL_COUNT; i++)
+  for (byte i = 0; i < POT_CHANNEL_COUNT; i++) {
     value += ";pot" + String(i + 1) + "=" + String(assignedPotNumbers[i]);
-  value += ";soil_moisture=" + String(extractInteger(response, "soil_moisture"));
-  value += ";light=" + String(extractInteger(response, "light"));
-  value += ";soil_temperature=" + String(extractInteger(response, "soil_temperature"));
-  value += ";air_temperature=" + String(extractInteger(response, "air_temperature"));
-  value += ";air_humidity=" + String(extractInteger(response, "air_humidity"));
-  value += ";pressure=" + String(extractInteger(response, "pressure"));
+  }
+  value += ";soil_moisture=" + String(frequencies["soil_moisture"] | 0);
+  value += ";light=" + String(frequencies["light"] | 0);
+  value += ";soil_temperature=" + String(frequencies["soil_temperature"] | 0);
+  value += ";air_temperature=" + String(frequencies["air_temperature"] | 0);
+  value += ";air_humidity=" + String(frequencies["air_humidity"] | 0);
+  value += ";pressure=" + String(frequencies["pressure"] | 0);
   return value;
 }
 
+
 void fetchPumpCommands() {
   if (!assignmentReady || !ensureWifi()) return;
+
+  BearSSL::WiFiClientSecure client;
+  client.setInsecure();
+
+  HTTPClient http;
+  String url;
+  url.reserve(256);
+
   for (byte channel = 0; channel < POT_CHANNEL_COUNT; channel++) {
     if (assignedPotNumbers[channel] < 1) continue;
-    BearSSL::WiFiClientSecure client; client.setInsecure();
-    HTTPClient http;
-    String url = String(PUMP_COMMAND_API_URL) + "?station_number=" + String(assignedStationNumber)
-      + "&pot_number=" + String(assignedPotNumbers[channel]);
-    http.begin(client, url);
+    
+    url = String(PUMP_COMMAND_API_URL);
+    url += "?station_number=";
+    url += assignedStationNumber;
+    url += "&pot_number=";
+    url += assignedPotNumbers[channel];
+
+    if (!http.begin(client, url)) {
+      http.end();
+      continue;
+    }
+
     http.addHeader("X-Pump-Device-Key",PUMP_DEVICE_API_KEY);
     if (http.GET() == 200) {
       String response = http.getString();
-      int id = extractInteger(response, "id");
-      String command = extractString(response, "arduino_command");
-      if (id > 0 && id != lastForwardedCommandIds[channel] && command.length() > 0) {
-        String forwarded = commandForPot(command, assignedPotNumbers[channel]);
-        if (forwarded.length() > 0) { Serial.println(forwarded); lastForwardedCommandIds[channel] = id; }
+      JsonDocument doc;
+      DeserializationError error = deserializeJson(doc, response);
+
+      if (error) {
+        Serial.print(F("Błąd parsowania polecenia JSON: "));
+        Serial.println(error.c_str());
+      } else {
+        int id = doc["id"] | 0;
+        const char* commandValue = doc["arduino_command"] | "";
+        String command = commandValue;
+
+        if (id > 0 && id != lastForwardedCommandIds[channel]
+            && command.length() > 0) {
+          String forwarded = commandForPot(command, assignedPotNumbers[channel]);
+
+          if (forwarded.length() > 0) {
+            Serial.println(forwarded);
+            lastForwardedCommandIds[channel] = id;
+          }
+        }
       }
     }
     http.end();
@@ -207,21 +294,4 @@ String urlEncode(const char* value) {
     else { encoded += '%'; encoded += hex[c >> 4]; encoded += hex[c & 15]; }
   }
   return encoded;
-}
-
-int extractInteger(String response, String key) {
-  int keyAt = response.indexOf("\"" + key + "\""); if (keyAt < 0) return 0;
-  int colon = response.indexOf(':', keyAt); if (colon < 0) return 0;
-  int end = response.indexOf(',', colon), brace = response.indexOf('}', colon);
-  if (end < 0 || (brace >= 0 && brace < end)) end = brace;
-  if (end < 0) end = response.length();
-  String value = response.substring(colon + 1, end); value.trim(); return value.toInt();
-}
-
-String extractString(String response, String key) {
-  int keyAt = response.indexOf("\"" + key + "\""); if (keyAt < 0) return "";
-  int colon = response.indexOf(':', keyAt), firstQuote = response.indexOf('"', colon + 1);
-  int secondQuote = response.indexOf('"', firstQuote + 1);
-  if (colon < 0 || firstQuote < 0 || secondQuote < 0) return "";
-  return response.substring(firstQuote + 1, secondQuote);
 }
