@@ -511,15 +511,28 @@ class UserNotificationsView(APIView):
                         "created_at": exp.planned_end_at
                     })
 
-            latest_measurement = exp.measurements.order_by('-created_at').first()
+            # Pump-state records do not prove that the hardware is still
+            # sending sensor readings. Only a record containing at least one
+            # actual sensor value counts as contact with the measuring unit.
+            latest_measurement = exp.measurements.filter(
+                Q(raw_value__isnull=False)
+                | Q(moisture_percent__isnull=False)
+                | Q(air_temperature__isnull=False)
+                | Q(air_humidity__isnull=False)
+                | Q(pressure_hpa__isnull=False)
+                | Q(soil_temperature__isnull=False)
+                | Q(light_lux__isnull=False)
+            ).order_by('-created_at').first()
 
             # Błąd od czujników
             is_in_progress = exp.started_at and exp.started_at <= now and not exp.finished_at
 
             if is_in_progress:
                 freq_seconds = getattr(exp, 'measurement_frequency_seconds', 900)
-                # Dopuszczalny bufor: 2x częstotliwość pomiarów, ale nie mniej niż 30 minut
-                threshold_seconds = max(freq_seconds * 2, 1800)
+                # The unit is considered offline after one expected reading
+                # was missed, with five minutes of tolerance for staggered
+                # pot uploads and temporary network delays.
+                threshold_seconds = freq_seconds + 300
                 incident_marker = latest_measurement.pk if latest_measurement else "no_measurements"
                 sensor_notif_id = f"sensor_error_{exp.id}_{incident_marker}"
                 
@@ -583,8 +596,11 @@ class UserNotificationsView(APIView):
                         "created_at": exp.started_at
                     })
 
-            # anomalie w pomiarach
-            if is_in_progress and latest_measurement:
+            # Anomalies are checked against the newest non-empty reading of
+            # each metric. Measurements arrive independently, so the newest
+            # row for the experiment may legitimately contain another sensor
+            # and must not hide an earlier temperature or moisture anomaly.
+            if is_in_progress:
                 thresholds = {
                     "air_temperature": {"max": 45.0, "min": 5.0, "key": "air_temperature"},
                     "soil_temperature": {"max": 45.0, "min": 5.0, "key": "soil_temperature"},
@@ -593,24 +609,16 @@ class UserNotificationsView(APIView):
                     "pressure_hpa": {"max": 1050.0, "min": 900.0, "key": "pressure"}
                 }
 
-                checks = [
-                    ("air_temperature", latest_measurement.air_temperature),
-                    ("soil_temperature", latest_measurement.soil_temperature),
-                    ("air_humidity", latest_measurement.air_humidity),
-                    ("moisture_percent", latest_measurement.moisture_percent),
-                    ("pressure_hpa", latest_measurement.pressure_hpa),
-                ]
-
-                for field_key, value in checks:
-                    if value is None:
-                        continue
-                
-                    cfg = thresholds.get(field_key)
-                    if not cfg:
-                        continue
-
+                for field_key, cfg in thresholds.items():
                     if exp.sensor_frequencies and cfg["key"] not in exp.sensor_frequencies:
                         continue
+
+                    metric_measurement = exp.measurements.filter(
+                        **{f"{field_key}__isnull": False}
+                    ).order_by("-created_at").first()
+                    if metric_measurement is None:
+                        continue
+                    value = getattr(metric_measurement, field_key)
 
                     is_anomaly = False
                     condition_type = ""
@@ -623,7 +631,7 @@ class UserNotificationsView(APIView):
                         condition_type = "min"
 
                     if is_anomaly:
-                        anomaly_notif_id = f"anomaly_{exp.id}_{field_key}_{latest_measurement.pk}"
+                        anomaly_notif_id = f"anomaly_{exp.id}_{field_key}_{metric_measurement.pk}"
                         if anomaly_notif_id not in dismissed_ids:
                             notifications.append({
                                 "id": anomaly_notif_id,
@@ -636,7 +644,7 @@ class UserNotificationsView(APIView):
                                     "limit": cfg[condition_type],
                                     "condition": condition_type
                                 },
-                                "created_at": latest_measurement.created_at
+                                "created_at": metric_measurement.created_at
                             })
 
         return Response(notifications)

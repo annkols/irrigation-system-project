@@ -64,3 +64,76 @@ class UserNotificationTests(APITestCase):
 
         sensor_alert = next(item for item in response.data if item["type"] == "sensor_error")
         self.assertEqual(sensor_alert["id"], f"sensor_error_{self.experiment.pk}_{measurement.pk}")
+
+    def test_recent_pump_only_record_does_not_hide_sensor_outage(self):
+
+        sensor_measurement = Measurement.objects.create(
+            experiment=self.experiment,
+            station_number=1,
+            pot_number=1,
+            moisture_percent=24.0,
+        )
+        Measurement.objects.filter(pk=sensor_measurement.pk).update(
+            created_at=timezone.now() - timedelta(minutes=10)
+        )
+
+        Measurement.objects.create(
+            experiment=self.experiment,
+            station_number=1,
+            pot_number=1,
+            pump_on=True,
+        )
+
+        response = self.client.get(reverse("user-notifications"))
+
+        sensor_alert = next(item for item in response.data if item["type"] == "sensor_error")
+        self.assertEqual(
+            sensor_alert["id"],
+            f"sensor_error_{self.experiment.pk}_{sensor_measurement.pk}",
+        )
+
+    def test_sensor_outage_waits_for_frequency_and_grace_period(self):
+
+        measurement = Measurement.objects.create(
+            experiment=self.experiment,
+            station_number=1,
+            pot_number=1,
+            moisture_percent=24.0,
+        )
+        Measurement.objects.filter(pk=measurement.pk).update(
+            created_at=timezone.now() - timedelta(minutes=4)
+        )
+
+        response = self.client.get(reverse("user-notifications"))
+
+        self.assertFalse(any(item["type"] == "sensor_error" for item in response.data))
+
+    def test_newer_other_sensor_reading_does_not_hide_soil_temperature_anomaly(self):
+
+        high_temperature = Measurement.objects.create(
+            experiment=self.experiment,
+            station_number=1,
+            pot_number=1,
+            soil_temperature=80.0,
+        )
+        Measurement.objects.create(
+            experiment=self.experiment,
+            station_number=1,
+            pot_number=1,
+            light_lux=120.0,
+        )
+
+        response = self.client.get(reverse("user-notifications"))
+
+        anomaly = next(
+            item
+            for item in response.data
+            if item["type"] == "measurement_anomaly"
+            and item["params"]["metric_key"] == "soil_temperature"
+        )
+        self.assertEqual(
+            anomaly["id"],
+            f"anomaly_{self.experiment.pk}_soil_temperature_{high_temperature.pk}",
+        )
+        self.assertEqual(anomaly["params"]["value"], 80.0)
+        self.assertEqual(anomaly["params"]["limit"], 45.0)
