@@ -138,3 +138,20 @@ class UserNotificationTests(APITestCase):
         )
         self.assertEqual(anomaly["params"]["value"], 80.0)
         self.assertEqual(anomaly["params"]["limit"], 45.0)
+
+    def test_notifications_are_sorted_from_newest_to_oldest(self):
+
+        Measurement.objects.create(
+            experiment=self.experiment,
+            station_number=1,
+            pot_number=1,
+            soil_temperature=80.0,
+        )
+
+        response = self.client.get(reverse("user-notifications"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertGreaterEqual(len(response.data), 2)
+        self.assertEqual(response.data[0]["type"], "measurement_anomaly")
+        created_at_values = [item["created_at"] for item in response.data]
+        self.assertEqual(created_at_values, sorted(created_at_values, reverse=True))

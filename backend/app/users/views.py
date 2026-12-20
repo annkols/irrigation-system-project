@@ -647,6 +647,10 @@ class UserNotificationsView(APIView):
                                 "created_at": metric_measurement.created_at
                             })
 
+        notifications.sort(
+            key=lambda notification: notification["created_at"],
+            reverse=True,
+        )
         return Response(notifications)
 
 
