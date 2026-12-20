@@ -202,17 +202,19 @@ void fetchSensorConfigs() {
 }
 
 String buildConfig(JsonDocument& doc) {
+  JsonObject frequencies = doc["sensor_frequencies"].as<JsonObject>();
+
   String value = "CONFIG:experiment_id=" + String(assignedExperimentId)
     + ";station_number=" + String(assignedStationNumber);
   for (byte i = 0; i < POT_CHANNEL_COUNT; i++) {
     value += ";pot" + String(i + 1) + "=" + String(assignedPotNumbers[i]);
   }
-  value += ";soil_moisture=" + String(doc["soil_moisture"] | 0);
-  value += ";light=" + String(doc["light"] | 0);
-  value += ";soil_temperature=" + String(doc["soil_temperature"] | 0);
-  value += ";air_temperature=" + String(doc["air_temperature"] | 0);
-  value += ";air_humidity=" + String(doc["air_humidity"] | 0);
-  value += ";pressure=" + String(doc["pressure"] | 0);
+  value += ";soil_moisture=" + String(frequencies["soil_moisture"] | 0);
+  value += ";light=" + String(frequencies["light"] | 0);
+  value += ";soil_temperature=" + String(frequencies["soil_temperature"] | 0);
+  value += ";air_temperature=" + String(frequencies["air_temperature"] | 0);
+  value += ";air_humidity=" + String(frequencies["air_humidity"] | 0);
+  value += ";pressure=" + String(frequencies["pressure"] | 0);
   return value;
 }
 
