@@ -1476,6 +1476,12 @@ textarea:focus {
 
 
 @media (max-width: 600px) {
+  .login-overlay {
+    align-items: center;
+    padding: 12px;
+    overflow-y: auto;
+  }
+
   .start-hero {
     background-color: #07110b;
     background-image: var(--start-background);
@@ -7495,33 +7501,43 @@ button.note-attachment-download:hover {
   }
 
   .login-box {
-    width: min(340px, 100%);
-    padding: 26px 20px 22px;
-    gap: 14px;
+    width: 100%;
+    max-width: 420px;
+    max-height: calc(100dvh - 24px);
+    padding: 30px 24px 26px;
+    gap: 16px;
+    border-radius: 18px;
+    overflow-y: auto;
   }
 
   .login-box h2 {
-    font-size: 24px;
+    font-size: 26px;
+    line-height: 1.25;
   }
 
   .login-box form {
-    gap: 12px;
+    gap: 14px;
   }
 
   .login-box input {
-    min-height: 46px;
-    padding: 10px 12px;
+    min-height: 52px;
+    padding: 12px 14px;
     font-size: 16px;
   }
 
   .login-box button[type="submit"] {
-    min-height: 46px;
-    padding: 10px 12px;
+    min-height: 52px;
+    padding: 12px 14px;
     font-size: 16px;
   }
 
   .login-password-field .password-toggle {
     font-size: 14px;
+  }
+
+  .password-reset-link,
+  .password-reset-description {
+    font-size: 15px;
   }
 }
 
