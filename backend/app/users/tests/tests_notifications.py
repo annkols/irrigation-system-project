@@ -54,6 +54,7 @@ class UserNotificationTests(APITestCase):
             experiment=self.experiment,
             station_number=1,
             pot_number=1,
+            moisture_percent=24.0,
         )
 
         Measurement.objects.filter(pk=measurement.pk).update(
