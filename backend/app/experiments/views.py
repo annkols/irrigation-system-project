@@ -136,11 +136,8 @@ class ExperimentDesignView(APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
-        # The edit form does not manage cameras yet.  Omitting
-        # `camera_assignments` must therefore mean "keep the current
-        # assignments", not "remove every camera".  Pots are recreated below,
-        # so remember the camera-to-pot-label mapping before the cascade
-        # deletes the old pot records.
+        # Older clients may omit `camera_assignments`; in that case keep the
+        # current camera-to-pot mapping instead of removing every camera.
         preserve_camera_assignments = "camera_assignments" not in data
         camera_assignments = data.get("camera_assignments", [])
         if preserve_camera_assignments:
@@ -161,32 +158,8 @@ class ExperimentDesignView(APIView):
                 "factors": "Plan może zawierać maksymalnie 500 doniczek."
             })
 
-        # Projekt można zapisać ponownie przed rozpoczęciem doświadczenia.
-        # Usuwamy wyłącznie jego plan; sam eksperyment i dane opisowe pozostają.
-        experiment.treatments.all().delete()
-        experiment.factors.all().delete()
-
-        ordered_levels = []
-        for factor_position, factor_data in enumerate(factor_definitions, start=1):
-            factor = ExperimentalFactor.objects.create(
-                experiment=experiment,
-                name=factor_data["name"].strip(),
-                unit=factor_data.get("unit", "").strip(),
-                position=factor_position,
-            )
-            factor_levels = []
-            for level_position, level_data in enumerate(factor_data["levels"], start=1):
-                level = FactorLevel.objects.create(
-                    factor=factor,
-                    label=level_data["label"].strip(),
-                    value=level_data.get("value", "").strip(),
-                    is_reference=level_data.get("is_reference", False),
-                    position=level_position,
-                )
-                factor_levels.append(level)
-            ordered_levels.append(factor_levels)
-
-        combinations = list(product(*ordered_levels))
+        requested_level_groups = [factor["levels"] for factor in factor_definitions]
+        combinations = list(product(*requested_level_groups))
         selected = data.get("selected_combinations")
         if selected is not None:
             selected_keys = {
@@ -198,7 +171,7 @@ class ExperimentDesignView(APIView):
             }
             invalid = [key for key in selected_keys if "" in key]
             available_keys = {
-                tuple(level.label.casefold() for level in combination)
+                tuple(level["label"].strip().casefold() for level in combination)
                 for combination in combinations
             }
             if invalid or not selected_keys.issubset(available_keys):
@@ -208,7 +181,7 @@ class ExperimentDesignView(APIView):
             combinations = [
                 combination
                 for combination in combinations
-                if tuple(level.label.casefold() for level in combination) in selected_keys
+                if tuple(level["label"].strip().casefold() for level in combination) in selected_keys
             ]
 
         if not combinations:
@@ -220,6 +193,61 @@ class ExperimentDesignView(APIView):
         if total_pots > 500:
             raise ValidationError({"repetitions": "Plan może zawierać maksymalnie 500 doniczek."})
 
+        # A frequency-only (or hardware-only) edit sends the complete design
+        # again. Keep the existing plan objects when its structure did not
+        # change, so foreign keys from camera frames continue to point at the
+        # same pots.
+        existing_factors = list(experiment.factors.all().order_by("position"))
+        existing_pots = list(experiment.pots.all().order_by("position"))
+        requested_factor_signature = [
+            (
+                factor_data["name"].strip(),
+                factor_data.get("unit", "").strip(),
+                [
+                    (
+                        level_data["label"].strip(),
+                        level_data.get("value", "").strip(),
+                        level_data.get("is_reference", False),
+                    )
+                    for level_data in factor_data["levels"]
+                ],
+            )
+            for factor_data in factor_definitions
+        ]
+        existing_factor_signature = [
+            (
+                factor.name,
+                factor.unit,
+                [
+                    (level.label, level.value, level.is_reference)
+                    for level in factor.levels.all().order_by("position")
+                ],
+            )
+            for factor in existing_factors
+        ]
+        requested_combination_signature = [
+            tuple(level_data["label"].strip().casefold() for level_data in combination)
+            for combination in combinations
+        ]
+        existing_treatments = list(experiment.treatments.all().order_by("position"))
+        existing_combination_signature = [
+            tuple(
+                level.label.casefold()
+                for level in treatment.levels.all().order_by("factor__position")
+            )
+            for treatment in existing_treatments
+        ]
+        existing_repetitions_match = all(
+            len([pot for pot in existing_pots if pot.treatment_id == treatment.id]) == repetitions
+            for treatment in existing_treatments
+        )
+        preserve_existing_plan = (
+            requested_factor_signature == existing_factor_signature
+            and requested_combination_signature == existing_combination_signature
+            and len(existing_pots) == total_pots
+            and existing_repetitions_match
+        )
+
         pots_by_label = {}
         pot_position = 1
 
@@ -228,36 +256,75 @@ class ExperimentDesignView(APIView):
             for item in data.get("pot_assignments", [])
         }
 
-        for treatment_position, combination in enumerate(combinations, start=1):
-            treatment_name = " | ".join(
-                f"{level.factor.name}: {level.label}" for level in combination
-            )
-            treatment = Treatment.objects.create(
-                experiment=experiment,
-                name=treatment_name,
-                position=treatment_position,
-            )
-            TreatmentFactorLevel.objects.bulk_create([
-                TreatmentFactorLevel(
-                    treatment=treatment,
-                    factor=level.factor,
-                    level=level,
-                )
-                for level in combination
-            ])
-            for replicate_number in range(1, repetitions + 1):
-                label = f"P{pot_position}"
-                user_defined_label = assignment_labels_map.get(label.casefold(), "")
-                pot = Pot.objects.create(
+        if preserve_existing_plan:
+            for pot in existing_pots:
+                pot.user_defined_label = assignment_labels_map.get(pot.label.casefold(), "")
+                pot.is_monitored = False
+                pot.save(update_fields=["user_defined_label", "is_monitored"])
+                pots_by_label[pot.label.casefold()] = pot
+            PotHardwareAssignment.objects.filter(pot__experiment=experiment).delete()
+        else:
+            # The structure really changed, so rebuild the plan.
+            experiment.treatments.all().delete()
+            experiment.factors.all().delete()
+
+            ordered_levels = []
+            for factor_position, factor_data in enumerate(factor_definitions, start=1):
+                factor = ExperimentalFactor.objects.create(
                     experiment=experiment,
-                    treatment=treatment,
-                    label=label,
-                    replicate_number=replicate_number,
-                    position=pot_position,
-                    user_defined_label=user_defined_label,
+                    name=factor_data["name"].strip(),
+                    unit=factor_data.get("unit", "").strip(),
+                    position=factor_position,
                 )
-                pots_by_label[label.casefold()] = pot
-                pot_position += 1
+                factor_levels = []
+                for level_position, level_data in enumerate(factor_data["levels"], start=1):
+                    level = FactorLevel.objects.create(
+                        factor=factor,
+                        label=level_data["label"].strip(),
+                        value=level_data.get("value", "").strip(),
+                        is_reference=level_data.get("is_reference", False),
+                        position=level_position,
+                    )
+                    factor_levels.append(level)
+                ordered_levels.append(factor_levels)
+
+            rebuilt_combinations = list(product(*ordered_levels))
+            rebuilt_combinations = [
+                combination
+                for combination in rebuilt_combinations
+                if tuple(level.label.casefold() for level in combination)
+                in set(requested_combination_signature)
+            ]
+            for treatment_position, combination in enumerate(rebuilt_combinations, start=1):
+                treatment_name = " | ".join(
+                    f"{level.factor.name}: {level.label}" for level in combination
+                )
+                treatment = Treatment.objects.create(
+                    experiment=experiment,
+                    name=treatment_name,
+                    position=treatment_position,
+                )
+                TreatmentFactorLevel.objects.bulk_create([
+                    TreatmentFactorLevel(
+                        treatment=treatment,
+                        factor=level.factor,
+                        level=level,
+                    )
+                    for level in combination
+                ])
+                for replicate_number in range(1, repetitions + 1):
+                    label = f"P{pot_position}"
+                    user_defined_label = assignment_labels_map.get(label.casefold(), "")
+                    pot = Pot.objects.create(
+                        experiment=experiment,
+                        treatment=treatment,
+                        label=label,
+                        replicate_number=replicate_number,
+                        position=pot_position,
+                        user_defined_label=user_defined_label,
+                    )
+                    pots_by_label[label.casefold()] = pot
+                    pot_position += 1
 
         used_components = set()
         component_fields = {
@@ -288,6 +355,7 @@ class ExperimentDesignView(APIView):
                 )
 
         used_camera_ids = set()
+        experiment.camera_assignments.all().delete()
         for assignment_data in camera_assignments:
             camera_id = assignment_data["camera_id"]
             if camera_id in used_camera_ids:

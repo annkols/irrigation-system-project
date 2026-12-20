@@ -6,7 +6,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from camera_frames.models import CameraDevice
+from camera_frames.models import CameraDevice, CameraFrame
 
 from .models import Experiment, ExperimentCameraAssignment, PotHardwareAssignment
 
@@ -124,9 +124,15 @@ class ExperimentDesignApiTests(APITestCase):
             experiment=self.experiment,
             camera=camera,
         ).pot_id
+        frame = CameraFrame.objects.create(
+            experiment=self.experiment,
+            camera=camera,
+            pot_id=old_pot_id,
+            image="camera_frames/test.jpg",
+        )
 
-        # This is the payload currently sent by the edit form: camera data is
-        # omitted because that form does not expose camera controls.
+        # Older clients may omit camera data, so the existing assignment and
+        # its pot must still be preserved.
         response = self.client.put(
             self.url,
             {
@@ -143,7 +149,9 @@ class ExperimentDesignApiTests(APITestCase):
             camera=camera,
         )
         self.assertEqual(assignment.pot.label, "P1")
-        self.assertNotEqual(assignment.pot_id, old_pot_id)
+        self.assertEqual(assignment.pot_id, old_pot_id)
+        frame.refresh_from_db()
+        self.assertEqual(frame.pot_id, old_pot_id)
 
     def test_active_config_resolves_pot_from_physical_hardware_ids(self):
         design_response = self.client.put(
