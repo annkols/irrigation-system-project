@@ -4,6 +4,7 @@
 #include "arduino_secrets.h"
 #include "device_config.h"
 #include <ArduinoJson.h>
+#include <time.h>
 
 unsigned long lastCommandCheckAt = 0, lastConfigCheckAt = 0;
 const unsigned long commandCheckIntervalMs = 5000, configCheckIntervalMs = 30000;
@@ -18,6 +19,15 @@ char serialBuf[MAX_PAYLOAD + 1];
 size_t serialLen = 0;
 bool droppingLongLine = false;
 
+bool clockReady = false;
+static const char BACKEND_CA_CERT[] PROGMEM = R"EOF(
+-----BEGIN CERTIFICATE-----
+PLACEHOLDER_CERTYFIKATU_BACKENDU
+-----END CERTIFICATE-----
+)EOF";
+
+static BearSSL::X509List backendTrustAnchor(BACKEND_CA_CERT);
+
 
 void setup() {
   // Mega może wysłać kilka rekordów jeden po drugim. W czasie wykonywania HTTPS
@@ -28,6 +38,10 @@ void setup() {
   Serial.print("Laczenie z WiFi");
   while (WiFi.status() != WL_CONNECTED) { delay(500); Serial.print("."); }
   Serial.println(); Serial.print("IP ESP: "); Serial.println(WiFi.localIP());
+  clockReady = syncClock();
+  if (!clockReady) {
+    Serial.println("Blad: nie udalo sie ustawic czasu; HTTPS wylaczone");
+  }
 }
 
 void loop() {
@@ -44,6 +58,21 @@ void loop() {
     lastCommandCheckAt = millis();
     fetchPumpCommands();
   }
+}
+
+bool syncClock() {
+  configTime(0, 0, "pool.ntp.org", "time.nist.gov");
+
+  time_t now = time(nullptr);
+  const time_t minValidTime = 1700000000;
+
+  unsigned long startedAt = millis();
+  while (now < minValidTime && millis() - startedAt < 15000) {
+    delay(250);
+    now = time(nullptr);
+  }
+
+  return now >= minValidTime;
 }
 
 void readSerialPayload() {
@@ -87,8 +116,9 @@ bool ensureWifi() {
 }
 
 void sendToBackend(String payload) {
-  if (!ensureWifi()) return;
-  BearSSL::WiFiClientSecure client; client.setInsecure();
+  if (!clockReady || !ensureWifi()) return;
+  BearSSL::WiFiClientSecure client;
+  client.setTrustAnchors(&backendTrustAnchor);
   HTTPClient http; http.begin(client, MEASUREMENTS_API_URL); http.addHeader("Content-Type", "application/json");
   int status = http.POST(payload);
   Serial.print("POST pomiaru: "); Serial.println(status);
@@ -99,13 +129,13 @@ void sendToBackend(String payload) {
 }
 
 void fetchSensorConfigs() {
-  if (!ensureWifi()) return;
+  if (!clockReady || !ensureWifi()) return;
   int experiment = 0, station = 0;
   int pots[POT_CHANNEL_COUNT] = {};
   String frequencyResponse = "";
 
   BearSSL::WiFiClientSecure client;
-  client.setInsecure();
+  client.setTrustAnchors(&backendTrustAnchor);
 
   HTTPClient http;
   String url;
@@ -221,10 +251,10 @@ String buildConfig(JsonDocument& doc) {
 
 
 void fetchPumpCommands() {
-  if (!assignmentReady || !ensureWifi()) return;
+  if (!assignmentReady || !clockReady || !ensureWifi()) return;
 
   BearSSL::WiFiClientSecure client;
-  client.setInsecure();
+  client.setTrustAnchors(&backendTrustAnchor);
 
   HTTPClient http;
   String url;
