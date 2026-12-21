@@ -1,18 +1,22 @@
 import { useCallback, useState } from "react";
 import { Alert, FlatList, Pressable, StyleSheet, View, } from "react-native";
+import { ActivityIndicator, Card, Text, Icon } from "react-native-paper";
 
 import { useFocusEffect, useRouter } from "expo-router";
-import { ActivityIndicator, Button, Card, Text, Icon } from "react-native-paper";
 
 import { useNotifications } from "@/context/notif_context";
-import { notificationText } from "@/notifications/notification_message";
-import type { PlantNotification } from "@/types/notifications";
-import { theme } from "@/styles/theme";
-import { experimentOverviewStyles
-    
- } from "@/styles/experiment-overview";
 
- import { experimentDetailStyles } from "@/styles/experiment-detail";
+import { notificationText } from "@/notifications/notification_message";
+
+import type { PlantNotification } from "@/types/notifications";
+
+import { theme } from "@/styles/theme";
+import { experimentOverviewStyles } from "@/styles/experiment-overview";
+import { experimentDetailStyles } from "@/styles/experiment-detail";
+import { notificationStyles } from "@/styles/notification-screen"
+
+import Swipeable from "react-native-gesture-handler/ReanimatedSwipeable";
+
 type Tab = "unread" | "history";
 
 export default function NotificationsScreen() {
@@ -24,7 +28,8 @@ export default function NotificationsScreen() {
         history,
         loading,
         historyLoading,
-        error,
+        errorUnread,
+        errorHistory,
         refreshUnread,
         refreshHistory,
         dismiss,
@@ -38,6 +43,17 @@ export default function NotificationsScreen() {
     );
 
     const items = tab === "unread" ? unread : history;
+
+    async function dismissBySwipe(id: string) {
+        try {
+            await dismiss(id);
+        } catch (error) {
+            Alert.alert(
+                "Błąd",
+                "Nie udało się odrzucić powiadomienia."
+            );
+        }
+    }
 
     async function openNotification(item: PlantNotification) {
         try {
@@ -53,6 +69,10 @@ export default function NotificationsScreen() {
                     pathname: "/experiments/[id]",
                     params: {
                         id: String(item.experiment_id),
+
+                        ...(item.params?.pot != null
+                            ? { pot: String(item.params.pot) }
+                            : {}),
                     },
                 });
             }
@@ -67,59 +87,113 @@ export default function NotificationsScreen() {
         }
     }
 
-    function renderNotification({
-        item,
-    }: {
-        item: PlantNotification;
-    }) {
-        const { title, message } = notificationText(item);
+function renderNotification({ item }: { item: PlantNotification }) {
 
-        return (
-            <Card
-                mode="outlined"
-                style={styles.card}
-                onPress={() => {
-                    void openNotification(item);
-                }}
-            >
-                <Card.Content style={styles.cardContent}>
+    const { title, message } = notificationText(item);
 
-                    <View style={styles.titleRow}>
-                        <Text
-                            variant="titleMedium"
-                            style={styles.notificationTitle}
-                        >
-                            {title}
+    const experimentName = (item.params?.name ?? "").replace(/-/g, " ");
+
+    const quotedName = `"${experimentName}"`;
+
+    const nameIndex = experimentName
+        ? message.indexOf(quotedName)
+        : -1;
+
+
+    const card = (
+        <Card
+            mode="outlined"
+            style={notificationStyles.card}
+            onPress={() => void openNotification(item)}
+        >
+            <Card.Content style={notificationStyles.cardContent}>
+
+                <View style={notificationStyles.titleRow}>
+
+                    <Text
+                        variant="titleMedium"
+                        style={notificationStyles.notificationTitle}
+                    >
+                        {title}
+                    </Text>
+
+                    {!item.read_at && (
+                        <Text style={notificationStyles.newLabel}>
+                            NOWE
                         </Text>
+                    )}
 
-                        {!item.read_at && (
-                            <Text style={styles.newLabel}>
-                                NOWE
+                </View>
+
+
+                <Text style={notificationStyles.message}>
+                    {nameIndex !== -1 ? (
+                        <>
+                            {message.slice(0, nameIndex)}
+
+                            <Text style={notificationStyles.experimentName}>
+                                {quotedName}
                             </Text>
-                        )}
-                    </View>
 
-                    <Text style={styles.message}>
-                        {message}
-                    </Text>
+                            {message.slice(nameIndex + quotedName.length)}
+                        </>
+                    ) : (
+                        message
+                    )}
+                </Text>
 
-                    <Text style={styles.date}>
-                        {item.created_at
-                            ? new Date(item.created_at)
-                                .toLocaleString("pl-PL")
-                            : ""}
-                    </Text>
 
-                </Card.Content>
-            </Card>
-        );
-    }
+                <Text style={notificationStyles.date}>
+                    {item.created_at
+                        ? new Date(item.created_at).toLocaleString("pl-PL")
+                        : ""}
+                </Text>
+
+            </Card.Content>
+        </Card>
+    );
+
+
+    if (tab === "history") {
+    return (
+        <View style={notificationStyles.swipeContainer}>
+            {card}
+        </View>
+    );
+}
+
 
     return (
-        <View style={experimentDetailStyles.container}>
+        <Swipeable 
+            containerStyle={notificationStyles.swipeContainer}
+            renderRightActions={() => (
+                <View style={notificationStyles.swipeAction}>
 
-        
+                    <Icon
+                        source="check-all"
+                        size={24}
+                        color={theme.colors.onPrimary}
+                    />
+
+                    <Text style={notificationStyles.swipeActionText}>
+                        Odrzuć
+                    </Text>
+
+                </View>
+            )}
+            rightThreshold={60}
+            overshootRight={false}
+            onSwipeableOpen={() => void dismissBySwipe(item.id)}
+        >
+            {card}
+        </Swipeable>
+    );
+}
+
+    return (
         <View style={experimentOverviewStyles.container}>
+
+        <View style={experimentOverviewStyles.content}>
 
             <View style={experimentOverviewStyles.header}>
                 <Pressable
@@ -135,23 +209,23 @@ export default function NotificationsScreen() {
                 </Pressable>
 
                 <Text style={experimentOverviewStyles.title}>
-                    s
+                    Powiadomienia
                 </Text>
             </View>
 
 
-            <View style={styles.tabs}>
+            <View style={notificationStyles.tabs}>
                 <Pressable
                     onPress={() => setTab("unread")}
                     style={[
-                        styles.tab,
-                        tab === "unread" && styles.activeTab,
+                        notificationStyles.tab,
+                        tab === "unread" && notificationStyles.activeTab,
                     ]}
                 >
                     <Text style={
                         tab === "unread"
-                            ? styles.activeText
-                            : styles.inactiveText
+                            ? notificationStyles.activeText
+                            : notificationStyles.inactiveText
                     }>
                         Nieprzeczytane ({unread.length})
                     </Text>
@@ -160,23 +234,29 @@ export default function NotificationsScreen() {
                 <Pressable
                     onPress={() => setTab("history")}
                     style={[
-                        styles.tab,
-                        tab === "history" && styles.activeTab,
+                        notificationStyles.tab,
+                        tab === "history" && notificationStyles.activeTab,
                     ]}
                 >
                     <Text style={
                         tab === "history"
-                            ? styles.activeText
-                            : styles.inactiveText
+                            ? notificationStyles.activeText
+                            : notificationStyles.inactiveText
                     }>
                         Historia
                     </Text>
                 </Pressable>
             </View>
 
-            {error && (
-                <Text style={styles.error}>
-                    {error}
+            {errorUnread && (
+                <Text style={notificationStyles.error}>
+                    {errorUnread}
+                </Text>
+            )}
+
+            {errorHistory && (
+                <Text style={notificationStyles.error}>
+                    {errorHistory}
                 </Text>
             )}
 
@@ -191,12 +271,12 @@ export default function NotificationsScreen() {
                         refreshHistory(),
                     ]);
                 }}
-                contentContainerStyle={styles.list}
+                contentContainerStyle={notificationStyles.list}
                 ListEmptyComponent={
                     loading || historyLoading
                         ? <ActivityIndicator />
                         : (
-                            <Text style={styles.empty}>
+                            <Text style={notificationStyles.empty}>
                                 {tab === "unread"
                                     ? "Brak nieprzeczytanych powiadomień."
                                     : "Brak historii powiadomień."}
@@ -208,86 +288,3 @@ export default function NotificationsScreen() {
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-        backgroundColor: theme.colors.surface,
-    },
-    header: {
-        padding: 16,
-        gap: 8,
-    },
-    heading: {
-        color: theme.colors.onSurface,
-        fontWeight: "700",
-    },
-    tabs: {
-        flexDirection: "row",
-        gap: 10,
-        paddingHorizontal: 16,
-        paddingBottom: 8,
-    },
-    tab: {
-        flex: 1,
-        borderRadius: 10,
-        padding: 12,
-        alignItems: "center",
-        backgroundColor: "#E8E8E8",
-    },
-    activeTab: {
-        backgroundColor: theme.colors.primary,
-    },
-    activeText: {
-        color: theme.colors.onPrimary,
-        fontWeight: "700",
-    },
-    inactiveText: {
-        color: theme.colors.onSurface,
-    },
-    list: {
-        padding: 16,
-        paddingBottom: 32,
-        flexGrow: 1,
-    },
-    card: {
-        marginBottom: 12,
-        backgroundColor: theme.colors.surface,
-    },
-    cardContent: {
-        gap: 8,
-    },
-    titleRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 8,
-    },
-    notificationTitle: {
-        flexShrink: 1,
-        color: theme.colors.onSurface,
-        fontWeight: "700",
-    },
-    newLabel: {
-        color: theme.colors.primary,
-        fontWeight: "700",
-        fontSize: 11,
-    },
-    message: {
-        color: theme.colors.onSurface,
-        lineHeight: 20,
-    },
-    date: {
-        color: theme.colors.onSurfaceVariant,
-        fontSize: 12,
-    },
-    error: {
-        paddingHorizontal: 16,
-        color: theme.colors.error,
-    },
-    empty: {
-        color: theme.colors.onSurfaceVariant,
-        textAlign: "center",
-        marginTop: 32,
-    },
-});

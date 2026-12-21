@@ -4,14 +4,7 @@ import { Card, Icon, Text } from "react-native-paper";
 
 import { theme } from "@/styles/theme";
 import { experimentDetailCardStyles } from "@/styles/experiment-details-card"
-
-export type MeasurementItem = {
-    id: string;
-    name: string;
-    icon: string;
-    value: string | null;
-    lastMeasurement: string | null;
-};
+import type { MeasurementItem } from "@/types/measurements"
 
 type ExperimentMeasurementCardProps = {
     measurements: MeasurementItem[];

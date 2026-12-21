@@ -94,6 +94,7 @@ export default function NotificationManager() {
             const notificationId = data?.notification_id;
             const type = data?.type;
             const experimentId = Number(data?.experiment_id);
+            const potId = Number(data?.pot_id);
 
             if (typeof notificationId === "string") {
                 try {
@@ -120,6 +121,9 @@ export default function NotificationManager() {
                     pathname: "/experiments/[id]",
                     params: {
                         id: String(experimentId),
+                        ...(Number.isSafeInteger(potId) && potId > 0
+                            ? { pot: String(potId) }
+                            : {}),
                     },
                 });
 

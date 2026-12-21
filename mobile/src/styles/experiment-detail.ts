@@ -17,4 +17,10 @@
     header: {
         fontSize: 40
     },
+
+    potSelector: {
+        flexDirection: "row",
+        gap: 8,
+        paddingVertical: 8,
+    }
 })

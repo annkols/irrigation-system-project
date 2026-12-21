@@ -75,15 +75,30 @@ export default function ExperimentOverviewCard( {name, plantName, progress, coll
                         </Text>
 
                         <ScrollView style={experimentOverviewStyles.collaborators}>
-                            {collaborators.map((email, index) => (
-                                <View
-                                    key={`${email}-${index}`}
-                                    style={experimentOverviewStyles.chip}>
-                                    <Text style={experimentOverviewStyles.chipText}>
-                                        {email}
-                                    </Text>
+                            {collaborators.length > 0 ? (
+
+                                <View style={experimentOverviewStyles.collaborators}>
+
+                                    {collaborators.map((name, index) => (
+                                        <View
+                                            key={`${name}-${index}`}
+                                            style={experimentOverviewStyles.chip}
+                                        >
+                                            <Text style={experimentOverviewStyles.chipText}>
+                                                {name}
+                                            </Text>
+                                        </View>
+                                    ))}
+
                                 </View>
-                            ))}
+
+                            ) : (
+
+                                <Text style={experimentOverviewStyles.plantName}>
+                                    Eksperyment nie ma jeszcze współpracowników.
+                                </Text>
+
+                            )}
                         </ScrollView>
                     </View>
                 </Card.Content>

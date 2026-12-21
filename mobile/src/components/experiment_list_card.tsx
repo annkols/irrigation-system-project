@@ -2,20 +2,27 @@
 import { View } from "react-native";
 import { Card, ProgressBar, Text } from "react-native-paper";
 
+import { formatDateTime } from "@/utils/date";
+
+import { calculateExperimentProgress } from "@/utils/experiment";
+
+import type { Experiment } from "@/types/experiments";
+
 import { theme } from "@/styles/theme";
 import { experimentCardStyles } from "@/styles/experiment-list-card";
-import type { Experiment } from "@/types/experiments";
+
 
 type ExperimentCardProps = {
     experiment: Experiment;
-    onPress: () => void;
+    lastMeasurement: string | null;
+    onPress: () => void
 };
 
-export default function ExperimentCard( {experiment, onPress}: ExperimentCardProps) {
+export default function ExperimentCard( {experiment, lastMeasurement, onPress}: ExperimentCardProps) {
 
-    const lastMeasurement = "24.11.2026 15:04";
-    const progress = 21;
-
+    const lastMeasurementTime = formatDateTime(lastMeasurement);
+    const progress = calculateExperimentProgress(experiment);
+    
     return (
         <Card mode="outlined" style={experimentCardStyles.card} onPress={onPress}>
             <Card.Content style={experimentCardStyles.content}>
@@ -24,7 +31,7 @@ export default function ExperimentCard( {experiment, onPress}: ExperimentCardPro
                 </Text>
 
                 <Text style={experimentCardStyles.lastMeasurement}>
-                    Ostatni pomiar: {lastMeasurement}
+                    Ostatni pomiar: {lastMeasurementTime}
                 </Text>
 
                 <View style={experimentCardStyles.progressRow}>

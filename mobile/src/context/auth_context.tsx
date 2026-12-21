@@ -1,23 +1,18 @@
-import { createContext, useContext, useEffect, useState, type ReactNode,} from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode, useRef} from "react";
+import * as SecureStore from "expo-secure-store";
 
 import { login as apiLogin } from "@/api/login";
 import { clearTokens, refreshAccessToken, setSessionExpiredHandler } from "@/api/auth";
-
-import * as SecureStore from "expo-secure-store";
 import { unregisterPushDevice } from "@/api/notifications";
 
-type AuthContextType = {
-    isAuthenticated: boolean;
-    loading: boolean;
-    signIn: (email: string, password: string) => Promise<void>;
-    signOut: () => Promise<void>;
-};
+import type { AuthContextType } from "@/types/auth";
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
     const [isAuthenticated, setIsAuthenticated] = useState(false);
     const [loading, setLoading] = useState(true);
+    const logoutInProgress = useRef(false);
 
     useEffect(() => {
         setSessionExpiredHandler(() => {
@@ -40,7 +35,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     setIsAuthenticated(true);
                 }
             } catch {
-                // No valid refresh token: login is required.
                 if (active) {
                     setIsAuthenticated(false);
                 }

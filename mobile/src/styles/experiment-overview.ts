@@ -4,6 +4,14 @@ import { theme } from "./theme";
 export const experimentOverviewStyles = StyleSheet.create({
     container: {
         gap: 16,
+        flex: 1,
+        backgroundColor: theme.colors.surface,
+    },
+
+    content: {
+        paddingHorizontal: 16,
+        paddingVertical: 24,
+        gap: 12,
     },
 
     header: {

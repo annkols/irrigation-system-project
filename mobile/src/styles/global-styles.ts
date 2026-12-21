@@ -2,6 +2,13 @@ import { StyleSheet } from "react-native";
 import { theme } from "./theme";
 
 export const globalStyles = StyleSheet.create({
+
+    container: {
+        flex: 1,
+        justifyContent: "center",
+        alignItems: "center",
+    },
+
     button: {
         borderRadius: 8,
         width: "50%"

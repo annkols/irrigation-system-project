@@ -1,21 +1,10 @@
 
 import * as SecureStore from "expo-secure-store";
+import { getApiUrl } from "./config";
 
-import {
-    expireSession,
-    refreshAccessToken,
-} from "./auth";
+import { expireSession, refreshAccessToken } from "./auth";
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL;
-
-export async function apiRequest(
-    endpoint: string,
-    options: RequestInit = {}
-): Promise<Response> {
-
-    if (!API_URL) {
-        throw new Error("Configure EXPO_PUBLIC_API_URL");
-    }
+export async function apiRequest(endpoint: string, options: RequestInit = {}): Promise<Response> {
 
     const token = await SecureStore.getItemAsync("access_token");
 
@@ -29,7 +18,7 @@ export async function apiRequest(
 
         headers.set("Authorization", `Bearer ${accessToken}`);
 
-        return fetch(`${API_URL}${endpoint}`, {
+        return fetch(`${getApiUrl()}${endpoint}`, {
             ...options,
             headers,
         });
@@ -37,10 +26,8 @@ export async function apiRequest(
 
     let response = await sendRequest(token);
 
-    // Access token expired
     if (response.status === 401) {
 
-        // Another request may have already refreshed the token
         const currentToken = await SecureStore.getItemAsync(
             "access_token"
         );
@@ -65,12 +52,17 @@ export async function apiRequest(
     return response;
 }
 
-export async function apiGet<T>(
-    endpoint: string
-): Promise<T> {
+export async function apiGet<T>(endpoint: string): Promise<T> {
     const response = await apiRequest(endpoint, {
-        method: "GET",
+        method: "GET"
     });
 
     return await response.json() as T;
+}
+
+export class ApiError extends Error {
+    constructor(message: string, public readonly status: number) {
+        super(message);
+        this.name = "ApiError";
+    }
 }

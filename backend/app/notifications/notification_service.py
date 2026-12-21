@@ -231,7 +231,10 @@ def collect_notifications(user, *, include_dismissed=False):
                                     "created_at": latest_per_sensor_measurement.created_at
                                 })
 
-    return notifications
+    return sorted(
+        notifications,
+        key=lambda notification: notification["created_at"], reverse=True
+    )
 
 # zapis powiadomień do historii
 def save_notification_snapshots(user, notifications):

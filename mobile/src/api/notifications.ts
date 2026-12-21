@@ -2,11 +2,9 @@
 import { apiGet, apiRequest } from "./access";
 import type { PlantNotification } from "@/types/notifications";
 
-async function authorizedRequest(
-    path: string,
-    method: "POST" | "DELETE",
-    body: object
-) {
+//bazowa funkcja do wysyłania wybranego requestu POST/GET do backendu
+async function authorizedRequest(path: string, method: "POST" | "DELETE", body: object) {
+    
     await apiRequest(path, {
         method,
         headers: {
@@ -16,12 +14,15 @@ async function authorizedRequest(
     });
 }
 
+//nowe powiadomienia
 export const getNotifications = () =>
     apiGet<PlantNotification[]>("/notifications/");
 
+//historia powiadomień
 export const getNotificationHistory = () =>
     apiGet<PlantNotification[]>("/notifications/history/");
 
+//oznacz powiadomienie jako przeczytane
 export const dismissNotification = (id: string) =>
     authorizedRequest(
         "/notifications/dismiss/",
@@ -29,16 +30,15 @@ export const dismissNotification = (id: string) =>
         { notification_id: id }
     );
 
-export const registerPushDevice = (
-    token: string,
-    platform: "ios" | "android"
-) =>
+//rejestracja nowego urządzenia do bazy
+export const registerPushDevice = (token: string, platform: "android" | "ios") =>
     authorizedRequest(
         "/notifications/devices/",
         "POST",
         { token, platform }
     );
 
+//wyrejestrowanie urządzenia z bazy
 export const unregisterPushDevice = (token: string) =>
     authorizedRequest(
         "/notifications/devices/",

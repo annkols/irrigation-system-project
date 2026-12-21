@@ -1,5 +1,5 @@
 import { Alert, Image, Pressable, View } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter, usePathname } from "expo-router";
 import { Appbar, Text, Dialog, Portal, Button, Badge } from "react-native-paper";
 
 import { useNotifications } from "@/context/notif_context";
@@ -12,6 +12,7 @@ import { dialogLogoutStyles, logoutDialogIconSize, logoutDialogIconColor } from 
 
 export default function Navbar() {
     const router = useRouter();
+    const pathname = usePathname();
     const { signOut } = useAuth();
 
     const logoSource = require("../../assets/images/logo-color.png");
@@ -21,14 +22,7 @@ export default function Navbar() {
     const [loggingOut, setLoggingOut] = useState(false);
 
     const { unread } = useNotifications();
-
-    function handleNotifications() {
-        Alert.alert(
-            "Powiadomienia",
-            "Jeszcze nie zaimplementowane."
-        );
-    }
-
+    
     async function handleLogout() {
         setLoggingOut(true);
 
@@ -69,9 +63,11 @@ export default function Navbar() {
                     <Appbar.Action
                         icon="bell-outline"
                         color={theme.colors.onSurface}
-                        onPress={() =>
-                            router.push("/experiments/notifications")
-                        }
+                        onPress={() => {
+                            if (pathname !== "/experiments/notifications") {
+                                router.navigate("/experiments/notifications");
+                            }
+                        }}
                         accessibilityLabel="Powiadomienia"
                     />
 

@@ -2,8 +2,11 @@
 import { useState } from "react";
 import { View, Text, TextInput, Pressable, KeyboardAvoidingView, Platform, ScrollView, Image } from "react-native";
 import { Button } from "react-native-paper";
+
 import { useRouter } from "expo-router";
+
 import { useAuth } from "@/context/auth_context";
+
 import { loginScreenStyles } from "@/styles/login-screen";
 import { theme } from "@/styles/theme";
 import { globalStyles } from "@/styles/global-styles";
@@ -23,16 +26,30 @@ export default function Index() {
 
 
     async function handleLogin() {
-        setError("");
-        setLoading(true);
+        if (loading) return;
 
+        const normalizedEmail = email.trim();
+
+        setError("");
+
+        if (!normalizedEmail || !password) {
+            setError("Uzupełnij adres e-mail i hasło.");
+            return;
+        }
+
+        setLoading(true);
+        
         try {
             await signIn(email.trim(), password);
         } catch (error) {
-            setError(
-                "Nie udało się zweryfikować użytkownika. Sprawdź e-mail i hasło, a następnie spróbuj ponownie."
-            );
-        } finally {
+    console.error("Login failed:", error);
+
+    setError(
+        error instanceof Error
+            ? error.message
+            : "Nie udało się zalogować."
+    );
+} finally {
             setLoading(false);
         }
     }
@@ -73,6 +90,7 @@ export default function Index() {
                             placeholder="Email"
                             value={email}
                             onChangeText={setEmail}
+                            editable={!loading}
                             autoCapitalize="none"
                             keyboardType="email-address"
                             autoComplete="email"
@@ -80,13 +98,14 @@ export default function Index() {
                         />
 
                         <TextInput
-                            placeholder="Password"
+                            placeholder="Hasło"
                             value={password}
                             onChangeText={setPassword}
+                            editable={!loading}
                             secureTextEntry
                             autoComplete="current-password"
                             style={[loginScreenStyles.inputField, error ? loginScreenStyles.inputFieldError : null]}
-                            
+                            onSubmitEditing={() => void handleLogin()}
                         />
                     </View>
 

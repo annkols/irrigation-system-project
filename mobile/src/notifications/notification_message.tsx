@@ -6,6 +6,7 @@ const metricLabels: Record<string, string> = {
     air_humidity: "Wilgotność powietrza",
     soil_moisture: "Wilgotność gleby",
     pressure: "Ciśnienie atmosferyczne",
+    light: "Natężenie światła"
 };
 
 export function notificationText(n: PlantNotification): {
@@ -17,6 +18,11 @@ export function notificationText(n: PlantNotification): {
     const limit = n.params?.limit ?? "-";
     const metric = n.params?.metric_key ?? "";
     const metricLabel = metricLabels[metric] ?? metric;
+    const pot = n.params?.pot;
+
+    const condition = n.params?.condition === "max"
+        ? "górny próg"
+        : "dolny próg";
 
     switch (n.type) {
         case "experiment_ended":
@@ -28,19 +34,19 @@ export function notificationText(n: PlantNotification): {
         case "sensor_error":
             return {
                 title: "Błąd odczytów",
-                message: `Wstrzymano przesył danych z czujników w doświadczeniu "${name}".`,
+                message: `Wstrzymano przesył danych z czujników w doświadczeniu "${name}" dla doniczki ${pot}.`,
             };
 
         case "experiment_ending_soon":
             return {
                 title: "Zbliża się koniec eksperymentu",
-                message: `Eksperyment "${name}" kończy się za 24 godziny.`,
+                message: `planowane zakończenie eksperymentu "${name}" nastąpi w ciągu 24 godzin.`,
             };
 
         case "experiment_starting_soon":
             return {
                 title: "Planowany start",
-                message: `Eksperyment "${name}" rozpocznie się za 24 godziny.`,
+                message: `Eksperyment "${name}" rozpocznie się w ciągu 24 godziny.`,
             };
 
         case "experiment_started":
@@ -52,7 +58,7 @@ export function notificationText(n: PlantNotification): {
         case "measurement_anomaly":
             return {
                 title: "Anomalia w pomiarach",
-                message: `W eksperymencie "${name}" wykryto problem: ${metricLabel} wynosi ${value} (próg: ${limit}).`,
+                message: `W eksperymencie "${name}" dla doniczki ${pot} wykryto problem: ${metricLabel} wynosi ${value} i przekracza ${condition} (próg: ${limit}).`,
             };
 
         case "collaborator_added":
