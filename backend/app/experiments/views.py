@@ -13,7 +13,7 @@ from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from experiments.permissions import CanControlPump, CanViewExperiment, IsAuthenticatedOrPumpDevice, is_valid_pump_device
+from experiments.permissions import CanControlPump, CanViewExperiment, IsAuthenticatedOrPumpDevice, is_valid_pump_device, IsExperimentOwnerOrCollaborator
 
 from camera_frames.models import CameraDevice
 
@@ -492,7 +492,6 @@ class PotCustomLabelUpdateView(generics.UpdateAPIView):
 
 class ActiveExperimentSensorConfigView(APIView):
     permission_classes = [IsAuthenticatedOrPumpDevice]
-    authentication_classes = []
 
     HARDWARE_QUERY_PARAMS = {
         "soil_moisture_id": PotHardwareAssignment.ComponentType.SOIL_MOISTURE,
@@ -524,6 +523,14 @@ class ActiveExperimentSensorConfigView(APIView):
                 {"detail": "Brak aktywnego eksperymentu dla tego zestawu czujnikow."},
                 status=status.HTTP_404_NOT_FOUND
             )
+
+        if not is_valid_pump_device(request):
+            if not visible_experiments_for(request.user).filter(
+                pk=experiment.pk
+            ).exists():
+                raise PermissionDenied(
+                    "Nie masz uprawnień do tego eksperymentu."
+                )
 
         frequencies = {
             key: 0
