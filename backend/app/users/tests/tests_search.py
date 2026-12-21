@@ -81,6 +81,16 @@ class UserSearchTests(APITestCase):
         self.assertEqual([user["id"] for user in response.data], [self.searched.id])
 
 
+    def test_search_matches_email_fragment(self):
+
+        self.authenticate(self.searching)
+
+        response = self.client.get(reverse("user-search"), {"q": "anna.private"})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual([user["id"] for user in response.data], [self.searched.id])
+
+
     def test_search_omits_inactive_users(self):
 
         self.authenticate(self.searching)

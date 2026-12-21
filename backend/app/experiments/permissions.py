@@ -145,6 +145,9 @@ class CanManageFrames(BasePermission):
 
         experiment = get_experiment(obj)
 
+        if request.user.is_superuser:
+            return True
+
         if experiment.owner_id == request.user.id:
             return True
 

@@ -177,6 +177,7 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'password_reset': '5/hour',
         'password_reset_confirm': '20/hour',
+        'register': '1/minute',
     },
 }
 
@@ -217,4 +218,9 @@ PASSWORD_RESET_TIMEOUT = int(
 PASSWORD_RESET_FRONTEND_URL = os.getenv(
     "PASSWORD_RESET_FRONTEND_URL",
     "http://localhost:5173/reset-password"
+)
+
+PUMP_DEVICE_API_KEY = os.environ.get(
+    'PUMP_DEVICE_API_KEY',
+    ''
 )

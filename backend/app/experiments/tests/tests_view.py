@@ -143,6 +143,26 @@ class ExperimentUserViewTests(APITestCase):
         self.assertNotIn(self.collaborated_experiment.id, [experiment["id"] for experiment in response.data])
         self.assertNotIn(self.owned_experiment.id, [experiment["id"] for experiment in response.data])
         self.assertEqual(len([experiment["id"] for experiment in response.data]), 1)
+
+    def test_owner_can_manage_experiment_frames(self):
+        self.client.force_authenticate(user=self.user)
+
+        response = self.client.get(
+            reverse("experiment-detail", kwargs={"pk": self.owned_experiment.pk})
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(response.data["can_manage_frames"])
+
+    def test_collaborator_without_permission_cannot_manage_experiment_frames(self):
+        self.client.force_authenticate(user=self.user)
+
+        response = self.client.get(
+            reverse("experiment-detail", kwargs={"pk": self.collaborated_experiment.pk})
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertFalse(response.data["can_manage_frames"])
         
 
     def test_removed_collaborator_no_longer_sees_experiment(self):

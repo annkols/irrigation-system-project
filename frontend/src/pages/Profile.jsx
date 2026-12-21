@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { toast } from "react-toastify";
 import "../App.css";
 import Sidebar from "./Sidebar";
 import TopBar from "./Topbar";
@@ -83,6 +84,10 @@ export default function Profile() {
     const pictureInputRef = useRef(null);
     const roleKey = ROLE_TRANSLATION_KEYS[user?.profile?.role];
     const roleLabel = roleKey ? t(`register.roles.${roleKey}`) : user?.profile?.role;
+    // do edycji danych
+    const [editForm, setEditForm] = useState(null);
+    const [editErrors, setEditErrors] = useState({});
+    const [isSavingProfile, setIsSavingProfile] = useState(false);
     // do usuwania konta
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [deleteConfirmationText, setDeleteConfirmationText] = useState("");
@@ -253,6 +258,78 @@ export default function Profile() {
         }
     };
 
+    const openEditModal = () => {
+        setEditErrors({});
+        setEditForm({
+            first_name: user.first_name || "",
+            last_name: user.last_name || "",
+            university: user.profile?.university || "",
+            department: user.profile?.department || "",
+            role: user.profile?.role || "other",
+        });
+    };
+
+    const handleEditFieldChange = (event) => {
+        const { name, value } = event.target;
+        setEditForm(current => ({ ...current, [name]: value }));
+        setEditErrors(current => ({ ...current, [name]: undefined }));
+    };
+
+    const handleProfileSave = async (event) => {
+        event.preventDefault();
+
+        const errors = {};
+        if (!editForm.first_name.trim()) {
+            errors.first_name = t("register.errors.firstNameRequired");
+        }
+        if (!editForm.last_name.trim()) {
+            errors.last_name = t("register.errors.lastNameRequired");
+        }
+        setEditErrors(errors);
+        if (Object.keys(errors).length > 0) return;
+
+        setIsSavingProfile(true);
+
+        try {
+            const response = await fetch(`${API_BASE_URL}/auth/me/`, {
+                method: "PATCH",
+                headers: {
+                    "Authorization": `Bearer ${localStorage.getItem("token")}`,
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                    first_name: editForm.first_name.trim(),
+                    last_name: editForm.last_name.trim(),
+                    profile: {
+                        university: editForm.university.trim(),
+                        department: editForm.department.trim(),
+                        role: editForm.role,
+                    },
+                }),
+            });
+
+            if (!response.ok) {
+                setEditErrors({
+                    form: response.status === 401
+                        ? t("profile.sessionExpired")
+                        : t("profile.editFailed"),
+                });
+                return;
+            }
+
+            const data = await response.json();
+            setUser(data);
+            window.dispatchEvent(new CustomEvent("current-user-updated", { detail: data }));
+            setEditForm(null);
+            toast.success(t("profile.editSuccess"));
+        } catch (err) {
+            console.error("Error updating user profile:", err);
+            setEditErrors({ form: t("profile.editFailed") });
+        } finally {
+            setIsSavingProfile(false);
+        }
+    };
+
     const handleAccountDelete = async () => {
         setDeleteAccountError("");
         setIsDeletingAccount(true);
@@ -299,8 +376,13 @@ export default function Profile() {
                     <h1>{t("profile.myProfile")}</h1>
 
                     <div className="header-actions">
-                        {/* przycisk edytuj - na przyszłosć */}
-                        <button className="edit-account-btn">
+                        {/* przycisk edytuj */}
+                        <button
+                            type="button"
+                            className="edit-account-btn"
+                            disabled={!user}
+                            onClick={openEditModal}
+                        >
                             {t("profile.editProfile")}
                         </button>
 
@@ -406,6 +488,89 @@ export default function Profile() {
 
                             </div>
                         </div>
+                    </div>
+                )}
+
+                {/* modal edycja danych */}
+                {editForm && (
+                    <div className="delete-modal-overlay">
+                        <form
+                            className="delete-modal-content"
+                            role="dialog"
+                            aria-modal="true"
+                            aria-labelledby="edit-profile-title"
+                            onSubmit={handleProfileSave}
+                            noValidate
+                        >
+                            <h2 id="edit-profile-title">{t("profile.editProfile")}</h2>
+
+                            {[
+                                ["first_name", "firstName"],
+                                ["last_name", "lastName"],
+                                ["university", "university"],
+                                ["department", "department"],
+                            ].map(([name, labelKey]) => (
+                                <label key={name} className="edit-profile-field">
+                                    {t(`profile.${labelKey}`)}
+                                    <input
+                                        type="text"
+                                        name={name}
+                                        className="delete-modal-input"
+                                        maxLength={150}
+                                        value={editForm[name]}
+                                        onChange={handleEditFieldChange}
+                                        disabled={isSavingProfile}
+                                        aria-invalid={Boolean(editErrors[name])}
+                                    />
+                                    {editErrors[name] && (
+                                        <span className="delete-modal-error" role="alert">
+                                            {editErrors[name]}
+                                        </span>
+                                    )}
+                                </label>
+                            ))}
+
+                            <label className="edit-profile-field">
+                                {t("profile.role")}
+                                <select
+                                    name="role"
+                                    className="delete-modal-input"
+                                    value={editForm.role}
+                                    onChange={handleEditFieldChange}
+                                    disabled={isSavingProfile}
+                                >
+                                    {Object.entries(ROLE_TRANSLATION_KEYS).map(([value, key]) => (
+                                        <option key={value} value={value}>
+                                            {t(`register.roles.${key}`)}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+
+                            {editErrors.form && (
+                                <p className="delete-modal-error" role="alert">
+                                    {editErrors.form}
+                                </p>
+                            )}
+
+                            <div className="delete-modal-actions">
+                                <button
+                                    type="button"
+                                    className="edit-profile-cancel-btn"
+                                    onClick={() => setEditForm(null)}
+                                    disabled={isSavingProfile}
+                                >
+                                    {t("profile.cancel")}
+                                </button>
+                                <button
+                                    type="submit"
+                                    className="delete-modal-cancel-btn"
+                                    disabled={isSavingProfile}
+                                >
+                                    {isSavingProfile ? t("profile.saving") : t("profile.save")}
+                                </button>
+                            </div>
+                        </form>
                     </div>
                 )}
 

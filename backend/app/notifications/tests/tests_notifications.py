@@ -318,3 +318,78 @@ class NotificationTests(APITestCase):
 
         self.assertIsNone(record.dismissed_at)
         self.assertIsNone(record.read_at)
+
+    def test_recent_pump_only_record_does_not_hide_sensor_outage(self):
+    
+            sensor_measurement = Measurement.objects.create(
+                experiment=self.experiment,
+                station_number=1,
+                pot_number=1,
+                moisture_percent=24.0,
+            )
+            Measurement.objects.filter(pk=sensor_measurement.pk).update(
+                created_at=timezone.now() - timedelta(minutes=10)
+            )
+    
+            Measurement.objects.create(
+                experiment=self.experiment,
+                station_number=1,
+                pot_number=1,
+                pump_on=True,
+            )
+    
+            response = self.client.get(reverse("user-notifications"))
+    
+            sensor_alert = next(item for item in response.data if item["type"] == "sensor_error")
+            self.assertEqual(
+                sensor_alert["id"],
+                f"sensor_error_{self.experiment.pk}_{sensor_measurement.pk}",
+            )
+
+
+    def test_newer_other_sensor_reading_does_not_hide_soil_temperature_anomaly(self):
+
+        high_temperature = Measurement.objects.create(
+            experiment=self.experiment,
+            station_number=1,
+            pot_number=1,
+            soil_temperature=80.0,
+        )
+        Measurement.objects.create(
+            experiment=self.experiment,
+            station_number=1,
+            pot_number=1,
+            light_lux=120.0,
+        )
+
+        response = self.client.get(reverse("user-notifications"))
+
+        anomaly = next(
+            item
+            for item in response.data
+            if item["type"] == "measurement_anomaly"
+            and item["params"]["metric_key"] == "soil_temperature"
+        )
+        self.assertEqual(
+            anomaly["id"],
+            f"anomaly_{self.experiment.pk}_soil_temperature_{high_temperature.pk}",
+        )
+        self.assertEqual(anomaly["params"]["value"], 80.0)
+        self.assertEqual(anomaly["params"]["limit"], 45.0)
+
+    def test_notifications_are_sorted_from_newest_to_oldest(self):
+
+        Measurement.objects.create(
+            experiment=self.experiment,
+            station_number=1,
+            pot_number=1,
+            soil_temperature=80.0,
+        )
+
+        response = self.client.get(reverse("user-notifications"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertGreaterEqual(len(response.data), 2)
+        self.assertEqual(response.data[0]["type"], "measurement_anomaly")
+        created_at_values = [item["created_at"] for item in response.data]
+        self.assertEqual(created_at_values, sorted(created_at_values, reverse=True))

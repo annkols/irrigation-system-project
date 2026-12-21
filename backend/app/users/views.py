@@ -9,12 +9,21 @@ from django.contrib.auth.tokens import default_token_generator
 from django.conf import settings
 from django.utils.encoding import force_str
 from django.utils.http import urlsafe_base64_decode
-
+from django.db import transaction
 from binascii import Error as BinasciiError
 
 import mimetypes
 
+<<<<<<< HEAD
 from rest_framework.exceptions import ValidationError
+=======
+from experiments.models import Experiment
+from .models import DismissedNotification
+
+from datetime import timedelta
+
+from rest_framework.exceptions import ValidationError,AuthenticationFailed
+>>>>>>> origin/main
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework import generics, status
 from rest_framework.response import Response
@@ -39,7 +48,7 @@ from .serializers import (
     UserEditSerializer
 )
 
-from .models import UserProfile
+from .models import (UserProfile,LoginAttempt)
 
 User = get_user_model()
 
@@ -69,6 +78,7 @@ class UserSearchView(generics.ListAPIView):
         queryset = User.objects.filter(is_active=True).select_related("profile")
         searchable_fields = (
             "username__icontains",
+            "email__icontains",
             "first_name__icontains",
             "last_name__icontains",
             "profile__university__icontains",
@@ -87,16 +97,141 @@ class RegisterView(generics.CreateAPIView):
     serializer_class = RegisterSerializer
     permission_classes = [AllowAny]
     authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "register"
 
 
 class LoginView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
 
+    MAX_LOGIN_ATTEMPTS = 5
+    LOCKOUT_DURATION = timedelta(minutes=30)
+
+    def get_login_user(self, request):
+        email = request.data.get("email")
+
+        if not isinstance(email, str) or not email.strip():
+            return None
+
+        return User.objects.filter(
+            email__iexact=email.strip()
+        ).first()
+
+    def check_lockout(self, user):
+        with transaction.atomic():
+            attempt = LoginAttempt.objects.select_for_update().filter(
+                user=user
+            ).first()
+
+            if not attempt:
+                return None
+
+            now = timezone.now()
+
+            if attempt.locked_until:
+                if attempt.locked_until > now:
+                    return attempt.locked_until
+
+                attempt.failed_attempts = 0
+                attempt.locked_until = None
+                attempt.save(update_fields=[
+                    "failed_attempts",
+                    "locked_until",
+                    "updated_at"
+                ])
+
+            return None
+
+    def record_failed_login(self, user):
+        with transaction.atomic():
+            attempt, _ = LoginAttempt.objects.get_or_create(user=user)
+
+            attempt = LoginAttempt.objects.select_for_update().get(
+                pk=attempt.pk
+            )
+
+            now = timezone.now()
+
+            if attempt.locked_until and attempt.locked_until > now:
+                return attempt.locked_until
+
+            if attempt.locked_until:
+                attempt.failed_attempts = 0
+                attempt.locked_until = None
+
+            attempt.failed_attempts += 1
+
+            if attempt.failed_attempts >= self.MAX_LOGIN_ATTEMPTS:
+                attempt.locked_until = now + self.LOCKOUT_DURATION
+
+            attempt.save(update_fields=[
+                "failed_attempts",
+                "locked_until",
+                "updated_at"
+            ])
+
+            return attempt.locked_until
+
+    def reset_failed_attempts(self, user):
+        with transaction.atomic():
+            attempt = LoginAttempt.objects.select_for_update().filter(
+                user=user
+            ).first()
+
+            if attempt:
+                attempt.failed_attempts = 0
+                attempt.locked_until = None
+                attempt.save(update_fields=[
+                    "failed_attempts",
+                    "locked_until",
+                    "updated_at"
+                ])
+
     def post(self, request):
+        user_for_attempts = self.get_login_user(request)
+
+        if user_for_attempts:
+            locked_until = self.check_lockout(user_for_attempts)
+
+            if locked_until:
+                return Response(
+                    {
+                        "detail": (
+                            "Too many failed login attempts. "
+                            "Please try again later."
+                        )
+                    },
+                    status=status.HTTP_429_TOO_MANY_REQUESTS
+                )
+
         serializer = LoginSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
+
+        try:
+            serializer.is_valid(raise_exception=True)
+
+        except AuthenticationFailed:
+            if user_for_attempts:
+                locked_until = self.record_failed_login(
+                    user_for_attempts
+                )
+
+                if locked_until and locked_until > timezone.now():
+                    return Response(
+                        {
+                            "detail": (
+                                "Too many failed login attempts. "
+                                "Account temporarily locked for 30 minutes."
+                            )
+                        },
+                        status=status.HTTP_429_TOO_MANY_REQUESTS
+                    )
+
+            raise
+
         user = serializer.validated_data["user"]
+
+        self.reset_failed_attempts(user)
 
         refresh = RefreshToken.for_user(user)
         update_last_login(None, user)
@@ -106,6 +241,7 @@ class LoginView(APIView):
             "refresh": str(refresh),
             "user": UserSerializer(user, context={"request": request}).data,
         })
+
 
 
 class TokenRefreshView(SimpleJWTTokenRefreshView):
@@ -332,6 +468,195 @@ class UserProfilePictureView(APIView):
             as_attachment=False,
         )
 
+<<<<<<< HEAD
+=======
+class DismissNotificationView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        notification_id = request.data.get("notification_id")
+        if not notification_id:
+            return Response({"detail": "notification_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        DismissedNotification.objects.get_or_create(
+            user=request.user,
+            notification_id=notification_id
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+class UserNotificationsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        now = timezone.now()
+        notifications = []
+
+        dismissed_ids = set(
+            DismissedNotification.objects.filter(user=user)
+            .values_list("notification_id", flat=True)
+        )
+
+        user_experiments = Experiment.objects.filter(
+            Q(owner=user) | Q(collaborator_memberships__user=user)
+        ).distinct()
+
+        for exp in user_experiments:
+            
+            # Koniec eksperymentu (planned_end nadszedł)
+            notif_id = f"exp_ended_{exp.id}"
+            if exp.planned_end_at and exp.planned_end_at <= now and not exp.finished_at:
+                if notif_id not in dismissed_ids:
+                    notifications.append({
+                        "id": notif_id,
+                        "type": "experiment_ended",
+                        "experiment_id": exp.id,
+                        "params": {"name": exp.name},
+                        "created_at": exp.planned_end_at
+                    })
+
+            # Pump-state records do not prove that the hardware is still
+            # sending sensor readings. Only a record containing at least one
+            # actual sensor value counts as contact with the measuring unit.
+            latest_measurement = exp.measurements.filter(
+                Q(raw_value__isnull=False)
+                | Q(moisture_percent__isnull=False)
+                | Q(air_temperature__isnull=False)
+                | Q(air_humidity__isnull=False)
+                | Q(pressure_hpa__isnull=False)
+                | Q(soil_temperature__isnull=False)
+                | Q(light_lux__isnull=False)
+            ).order_by('-created_at').first()
+
+            # Błąd od czujników
+            is_in_progress = exp.started_at and exp.started_at <= now and not exp.finished_at
+
+            if is_in_progress:
+                freq_seconds = getattr(exp, 'measurement_frequency_seconds', 900)
+                # The unit is considered offline after one expected reading
+                # was missed, with five minutes of tolerance for staggered
+                # pot uploads and temporary network delays.
+                threshold_seconds = freq_seconds + 300
+                incident_marker = latest_measurement.pk if latest_measurement else "no_measurements"
+                sensor_notif_id = f"sensor_error_{exp.id}_{incident_marker}"
+                
+                has_sensor_error = False
+                if not latest_measurement:
+                    if (now - exp.started_at).total_seconds() > threshold_seconds:
+                        has_sensor_error = True
+                else:
+                    if (now - latest_measurement.created_at).total_seconds() > threshold_seconds:
+                        has_sensor_error = True
+
+                if has_sensor_error and sensor_notif_id not in dismissed_ids:
+                    notifications.append({
+                        "id": sensor_notif_id,
+                        "type": "sensor_error",
+                        "experiment_id": exp.id,
+                        "params": {"name": exp.name},
+                        "created_at": latest_measurement.created_at if latest_measurement else exp.started_at
+                    })
+
+            # 24h przed planowanym końcem
+            if exp.planned_end_at:
+                end_warning_time = exp.planned_end_at - timedelta(hours=24)
+                end_notif_id = f"exp_ending_soon_{exp.id}"
+            
+                if end_warning_time <= now and not exp.finished_at:
+                    if end_notif_id not in dismissed_ids:
+                        notifications.append({
+                            "id": end_notif_id,
+                            "type": "experiment_ending_soon",
+                            "experiment_id": exp.id,
+                            "params": {"name": exp.name},
+                            "created_at": end_warning_time
+                        })
+
+                        
+            # 24h przed planowanym rozpoczęciem
+            if exp.started_at:
+                start_warning_time = exp.started_at - timedelta(hours=24)
+                start_notif_id = f"exp_starting_soon_{exp.id}"
+            
+                if start_warning_time <= now and (not exp.started_at or exp.started_at > now):
+                    if start_notif_id not in dismissed_ids:
+                        notifications.append({
+                            "id": start_notif_id,
+                            "type": "experiment_starting_soon",
+                            "experiment_id": exp.id,
+                            "params": {"name": exp.name},
+                            "created_at": start_warning_time
+                        })
+
+            # Moment rozpoczęcia eksperymentu
+            if exp.started_at and exp.started_at <= now:
+                start_notif_id = f"exp_started_{exp.id}"
+                if start_notif_id not in dismissed_ids:
+                    notifications.append({
+                        "id": start_notif_id,
+                        "type": "experiment_started",
+                        "experiment_id": exp.id,
+                        "params": {"name": exp.name},
+                        "created_at": exp.started_at
+                    })
+
+            # Anomalies are checked against the newest non-empty reading of
+            # each metric. Measurements arrive independently, so the newest
+            # row for the experiment may legitimately contain another sensor
+            # and must not hide an earlier temperature or moisture anomaly.
+            if is_in_progress:
+                thresholds = {
+                    "air_temperature": {"max": 45.0, "min": 5.0, "key": "air_temperature"},
+                    "soil_temperature": {"max": 45.0, "min": 5.0, "key": "soil_temperature"},
+                    "air_humidity": {"max": 90.0, "min": 5.0, "key": "air_humidity"},
+                    "moisture_percent": {"max": 50.0, "min": 2.0, "key": "soil_moisture"},
+                    "pressure_hpa": {"max": 1050.0, "min": 900.0, "key": "pressure"}
+                }
+
+                for field_key, cfg in thresholds.items():
+                    if exp.sensor_frequencies and cfg["key"] not in exp.sensor_frequencies:
+                        continue
+
+                    metric_measurement = exp.measurements.filter(
+                        **{f"{field_key}__isnull": False}
+                    ).order_by("-created_at").first()
+                    if metric_measurement is None:
+                        continue
+                    value = getattr(metric_measurement, field_key)
+
+                    is_anomaly = False
+                    condition_type = ""
+
+                    if "max" in cfg and value > cfg["max"]:
+                        is_anomaly = True
+                        condition_type = "max"
+                    elif "min" in cfg and value < cfg["min"]:
+                        is_anomaly = True
+                        condition_type = "min"
+
+                    if is_anomaly:
+                        anomaly_notif_id = f"anomaly_{exp.id}_{field_key}_{metric_measurement.pk}"
+                        if anomaly_notif_id not in dismissed_ids:
+                            notifications.append({
+                                "id": anomaly_notif_id,
+                                "type": "measurement_anomaly",
+                                "experiment_id": exp.id,
+                                "params": {
+                                    "name": exp.name,
+                                    "metric_key": cfg["key"],
+                                    "value": value,
+                                    "limit": cfg[condition_type],
+                                    "condition": condition_type
+                                },
+                                "created_at": metric_measurement.created_at
+                            })
+
+        notifications.sort(
+            key=lambda notification: notification["created_at"],
+            reverse=True,
+        )
+        return Response(notifications)
+>>>>>>> origin/main
 
 
 class PasswordResetRequestView(APIView):

@@ -7,6 +7,11 @@ import "../App.css";
 import Sidebar from "./Sidebar";
 import TopBar from "./Topbar";
 import PotModal from "./PotModal";
+import {
+  getFullName,
+  getUserLabel,
+  matchesUserName,
+} from "./collaboratorSearchUtils";
 
 const getAuthHeaders = () => {
   const token = localStorage.getItem("token");
@@ -67,6 +72,7 @@ function New_experiment() {
   const [excluded, setExcluded] = useState([]);
   const [hardware, setHardware] = useState({});
   const [cameras, setCameras] = useState([]);
+  const [availableCameras, setAvailableCameras] = useState([]);
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [activePotModal, setActivePotModal] = useState(null);
@@ -98,16 +104,11 @@ function New_experiment() {
 
         const data = await response.json();
         const users = Array.isArray(data) ? data : data.results ?? [];
-        const normalizedQuery = query.toLowerCase();
 
         const filteredUsers = users.filter((user) => {
-          const email = (user.email ?? "").trim().toLowerCase();
-          const username = (user.username ?? "").trim().toLowerCase();
           const userId = user.id ?? user.user_id;
 
-          const matches =
-            email.includes(normalizedQuery) ||
-            username.includes(normalizedQuery);
+          const matches = matchesUserName(user, query);
 
           const alreadyAdded = collaborators.some(
             (item) => String(item.user_id) === String(userId)
@@ -136,6 +137,27 @@ function New_experiment() {
     };
   }, [collaboratorEmail, collaborators, api]);
 
+  useEffect(() => {
+    const hardwareSetId = Number(sensorSetId);
+    if (!Number.isInteger(hardwareSetId) || hardwareSetId < 1) {
+      setAvailableCameras([]);
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    fetch(`${api}/camera/devices/?sensor_set_id=${hardwareSetId}`, {
+      headers: getAuthHeaders(),
+      signal: controller.signal,
+    })
+      .then((response) => response.ok ? response.json() : Promise.reject())
+      .then((data) => setAvailableCameras(Array.isArray(data) ? data : []))
+      .catch((error) => {
+        if (error?.name !== "AbortError") setAvailableCameras([]);
+      });
+
+    return () => controller.abort();
+  }, [api, sensorSetId]);
+
   const addCollaborator = async (selectedUser = null) => {
     const query = collaboratorEmail.trim();
 
@@ -160,12 +182,10 @@ function New_experiment() {
         }
 
         const users = Array.isArray(data) ? data : data.results ?? [];
-        const normalizedQuery = query.toLowerCase();
+        const matchingUsers = users.filter((item) => matchesUserName(item, query));
 
-        user = users.find((item) =>
-          (item.email ?? "").trim().toLowerCase() === normalizedQuery ||
-          (item.username ?? "").trim().toLowerCase() === normalizedQuery
-        );
+        // Bez wybrania z listy dodajemy tylko wtedy, gdy wynik jest jednoznaczny.
+        user = matchingUsers.length === 1 ? matchingUsers[0] : undefined;
       }
 
       if (!user) {
@@ -194,6 +214,7 @@ function New_experiment() {
         {
           user_id: userId,
           email: user.email ?? user.username ?? query,
+          name: getFullName(user),
           can_edit_experiment: true,
           can_end_experiment: false,
         },
@@ -283,29 +304,6 @@ function New_experiment() {
   const removeCamera = (index) => {
     setCameras((items) => items.filter((_, current) => current !== index));
     setErrors((current) => ({ ...current, cameras: null }));
-  };
-
-  const verifyCamera = async (index) => {
-    const camera = cameras[index];
-    const cameraId = Number(camera?.camera_id);
-    const hardwareSetId = Number(sensorSetId);
-    if (!Number.isInteger(cameraId) || cameraId < 1 || !Number.isInteger(hardwareSetId) || hardwareSetId < 1) {
-      changeCamera(index, { verification: "invalid", camera_name: "" });
-      return;
-    }
-
-    changeCamera(index, { verification: "checking", camera_name: "" });
-    try {
-      const response = await fetch(
-        `${api}/camera/devices/${cameraId}/validate/?sensor_set_id=${hardwareSetId}`,
-        { headers: getAuthHeaders() },
-      );
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.code || "camera_unavailable");
-      changeCamera(index, { verification: "valid", camera_name: data.name || "" });
-    } catch {
-      changeCamera(index, { verification: "invalid", camera_name: "" });
-    }
   };
 
   const validate = () => {
@@ -674,18 +672,17 @@ function New_experiment() {
                             disabled={addingCollaborator}
                           >
                             <span className="collaborator-suggestion-avatar">
-                              {(user.email ?? user.username ?? "?")
+                              {(getUserLabel(user) || "?")
                                 .charAt(0)
                                 .toUpperCase()}
                             </span>
 
                             <span className="collaborator-suggestion-info">
-                              <strong>{user.email ?? user.username}</strong>
+                              <strong>{getUserLabel(user)}</strong>
 
-                              {user.email && user.username &&
-                                user.email !== user.username && (
-                                  <small>{user.username}</small>
-                                )}
+                              {user.email && getFullName(user) && (
+                                <small>{user.email}</small>
+                              )}
                             </span>
 
                             <span className="collaborator-suggestion-add">+</span>
@@ -721,7 +718,10 @@ function New_experiment() {
                       key={collaborator.user_id}
                     >
                       <div className="collaborator-details">
-                        <strong>{collaborator.email}</strong>
+                        <strong>{collaborator.name || collaborator.email}</strong>
+                        {collaborator.name && collaborator.email && (
+                          <small>{collaborator.email}</small>
+                        )}
 
                         <div className="collaborator-permissions">
                           <label>
@@ -1009,7 +1009,7 @@ function New_experiment() {
                     value={sensorSetId} 
                     onChange={(event) => { 
                       setSensorSetId(event.target.value); 
-                      setCameras((items) => items.map((item) => ({ ...item, verification: "idle", camera_name: "" }))); 
+                      setCameras([]);
                     }} 
                     className={errors.sensorSetId ? "input-error" : ""}
                   />
@@ -1116,14 +1116,31 @@ function New_experiment() {
                     <div className="designer-row camera-row" key={index}>
                       <label className="hardware-field">
                         <span>{t("newExperiment.cameraDevice", { number: index + 1 })}</span>
-                        <input
-                          type="number"
-                          min="1"
-                          placeholder={t("newExperiment.exampleId")}
+                        <select
                           value={camera.camera_id}
-                          onChange={(event) => changeCamera(index, { camera_id: event.target.value, verification: "idle", camera_name: "" })}
+                          onChange={(event) => {
+                            const selectedCamera = availableCameras.find(
+                              (item) => String(item.id) === event.target.value
+                            );
+                            changeCamera(index, {
+                              camera_id: event.target.value,
+                              verification: event.target.value ? "valid" : "idle",
+                              camera_name: selectedCamera?.name || "",
+                            });
+                          }}
                           className={errors.cameras ? "input-error" : ""}
-                        />
+                        >
+                          <option value="">{t("newExperiment.selectCamera")}</option>
+                          {availableCameras.map((item) => (
+                            <option
+                              key={item.id}
+                              value={item.id}
+                              disabled={cameras.some((assigned, current) => current !== index && String(assigned.camera_id) === String(item.id))}
+                            >
+                              {item.name}
+                            </option>
+                          ))}
+                        </select>
                       </label>
                       <label className="hardware-field">
                         <span>{t("newExperiment.observedPot")}</span>
@@ -1137,9 +1154,6 @@ function New_experiment() {
                         </select>
                       </label>
                       <div className="camera-row-actions">
-                        <button className="camera-verify-btn" type="button" onClick={() => verifyCamera(index)} disabled={camera.verification === "checking" || !camera.camera_id}>
-                          {camera.verification === "checking" ? t("newExperiment.cameraChecking") : t("newExperiment.cameraVerify")}
-                        </button>
                         <button className="designer-remove" type="button" onClick={() => removeCamera(index)}>{t("newExperiment.removeCamera")}</button>
                       </div>
                       {camera.verification === "valid" && <span className="camera-verification camera-verification--valid">{t("newExperiment.cameraVerified", { name: camera.camera_name })}</span>}

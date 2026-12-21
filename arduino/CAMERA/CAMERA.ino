@@ -7,7 +7,8 @@
 #include "esp_http_server.h"
 #include "arduino_secrets.h"
 
-// Piny dla typowego ESP32-CAM / ESP32S z kamerą OV2640, układ AI Thinker
+// Piny płytki ESP32-CAM używanej z sensorem OV3660.
+// Model sensora jest sprawdzany po inicjalizacji; sama mapa pinów zależy od płytki.
 #define PWDN_GPIO_NUM     32
 #define RESET_GPIO_NUM    -1
 #define XCLK_GPIO_NUM      0
@@ -338,8 +339,20 @@ void setup() {
   sensor_t *s = esp_camera_sensor_get();
 
   if (s) {
+    Serial.printf("Wykryty sensor kamery, PID: 0x%04x\n", s->id.PID);
+    if (s->id.PID != OV3660_PID) {
+      Serial.println("UWAGA: wykryty sensor nie jest OV3660");
+    } else {
+      Serial.println("Sensor OV3660: OK");
+    }
+
+    // OV3660 domyślnie daje odwrócony i dość nasycony obraz na tej płytce.
+    // Te ustawienia odpowiadają charakterystyce sensora, a VGA ogranicza rozmiar
+    // klatki wysyłanej co 10 sekund do backendu.
     s->set_vflip(s, 1);
     s->set_hmirror(s, 1);
+    s->set_brightness(s, 1);
+    s->set_saturation(s, -2);
   }
 
   sdReady = SD_MMC.begin("/sdcard", true);
@@ -373,7 +386,7 @@ void setup() {
   Serial.print(WiFi.localIP());
   Serial.println(":81/stream");
 
-  startCameraServer();
+  // startCameraServer();
 }
 
 void loop() {

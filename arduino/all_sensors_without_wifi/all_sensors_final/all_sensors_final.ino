@@ -24,6 +24,11 @@ const unsigned long MAX_WATERING_TIME_MS = 60UL * 1000UL;
 const unsigned long VALVE_SWITCH_DELAY_MS = 200;
 const unsigned long MEASUREMENT_SEND_GAP_MS = 7000;
 
+const size_t MAX_ESP_COMMAND = 512;
+char espCommandBuf[MAX_ESP_COMMAND + 1];
+size_t espCommandLen = 0;
+bool droppingLongEspCommand = false;
+
 #if defined(UBRR3H)
 #define EspSerial Serial3
 #else
@@ -249,15 +254,51 @@ int channelForPot(int pot) {
 }
 
 void handleEspCommands() {
-  while (EspSerial.available()) {
-    String command = EspSerial.readStringUntil('\n'); command.trim();
-    if (command.length() == 0) continue;
-    Serial.print("ESP -> Mega: "); Serial.println(command);
-    if (command.startsWith("CONFIG:")) applyConfig(command);
-    else if (command == "UNASSIGNED") clearAssignments();
-    else applyPumpCommand(command);
+  while (EspSerial.available() > 0) {
+    char c = EspSerial.read();
+    if (c == '\n') {
+      if (!droppingLongEspCommand) {
+        if (espCommandLen > 0 &&
+            espCommandBuf[espCommandLen - 1] == '\r') {
+          espCommandLen--;
+        }
+
+        espCommandBuf[espCommandLen] = '\0';
+        String command(espCommandBuf);
+        command.trim();
+
+        if (command.length() > 0) {
+          Serial.print("ESP -> Mega: ");
+          Serial.println(command);
+
+          if (command.startsWith("CONFIG:")) {
+            applyConfig(command);
+          } else if (command == "UNASSIGNED") {
+            clearAssignments();
+          } else {
+            applyPumpCommand(command);
+          }
+        }
+      }
+
+      espCommandLen = 0;
+      droppingLongEspCommand = false;
+      continue;
+    }
+
+    if (droppingLongEspCommand) {
+      continue;
+    }
+
+    if (espCommandLen < MAX_ESP_COMMAND) {
+      espCommandBuf[espCommandLen++] = c;
+    } else {
+      espCommandLen = 0;
+      droppingLongEspCommand = true;
+    }
   }
 }
+
 
 void applyPumpCommand(String command) {
   int firstColon = command.indexOf(':');
