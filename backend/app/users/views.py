@@ -14,11 +14,6 @@ from binascii import Error as BinasciiError
 
 import mimetypes
 
-from experiments.models import Experiment
-from .models import DismissedNotification
-
-from datetime import timedelta
-
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework import generics, status
@@ -29,8 +24,6 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenRefreshView as SimpleJWTTokenRefreshView
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.throttling import ScopedRateThrottle
-
-
 
 from .permissions import CanViewUsers, CanChangeUsers, IsSuperUser
 
@@ -45,14 +38,6 @@ from .serializers import (
     UserDeleteConfirmSerializer,
     UserEditSerializer
 )
-
-from .models import (
-    DismissedNotification,
-    NotificationRecord,
-    PushDevice,
-)
-
-from .notification_service import (collect_notifications, save_notification_snapshots)
 
 from .models import UserProfile
 
@@ -347,113 +332,6 @@ class UserProfilePictureView(APIView):
             as_attachment=False,
         )
 
-class UserNotificationsView(APIView):
-    permission_classes = [IsAuthenticated]
-
-    def get(self, request):
-        notifications = collect_notifications(request.user)
-
-        save_notification_snapshots(
-            request.user,
-            notifications,
-        )
-
-        return Response(notifications)
-
-class DismissNotificationView(APIView):
-    permission_classes = [IsAuthenticated]
-
-    def post(self, request):
-        notification_id = request.data.get("notification_id")
-
-        if not notification_id:
-            return Response(
-                {"detail": "notification_id is required."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        DismissedNotification.objects.get_or_create(
-            user=request.user,
-            notification_id=notification_id,
-        )
-
-        NotificationRecord.objects.filter(
-            user=request.user,
-            notification_id=notification_id,
-            read_at__isnull=True,
-        ).update(read_at=timezone.now())
-
-        return Response(status=status.HTTP_204_NO_CONTENT)
-
-
-class UserNotificationHistoryView(APIView):
-    permission_classes = [IsAuthenticated]
-
-    def get(self, request):
-        records = NotificationRecord.objects.filter(
-            user=request.user,
-        ).order_by("-created_at")[:100]
-
-        return Response([
-            {
-                "id": record.notification_id,
-                "type": record.type,
-                "experiment_id": record.experiment_id,
-                "params": record.params,
-                "created_at": record.created_at,
-                "read_at": record.read_at,
-            }
-            for record in records
-        ])
-
-
-class PushDeviceView(APIView):
-    permission_classes = [IsAuthenticated]
-
-    def post(self, request):
-        token = request.data.get("token")
-        platform = request.data.get("platform")
-
-        if (
-            not isinstance(token, str)
-            or not token.startswith(
-                ("ExponentPushToken[", "ExpoPushToken[")
-            )
-            or len(token) > 255
-            or not token.endswith("]")
-            or platform not in ("android", "ios")
-        ):
-            return Response(
-                {"detail": "Invalid Expo push token/platform"},
-                status=400,
-            )
-
-        PushDevice.objects.update_or_create(
-            token=token,
-            defaults={
-                "user": request.user,
-                "platform": platform,
-                "is_active": True,
-            },
-        )
-
-        return Response(status=204)
-
-    def delete(self, request):
-        token = request.data.get("token")
-
-        if not isinstance(token, str) or not token:
-            return Response(
-                {"detail": "token is required"},
-                status=400,
-            )
-
-        PushDevice.objects.filter(
-            token=token,
-            user=request.user,
-        ).delete()
-
-        return Response(status=204)
 
 
 class PasswordResetRequestView(APIView):
