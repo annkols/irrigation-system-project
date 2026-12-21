@@ -1,15 +1,19 @@
 from itertools import product
+import secrets
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
 
 from rest_framework import generics, status
-from rest_framework.exceptions import ValidationError
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+from experiments.permissions import CanControlPump, CanViewExperiment, IsAuthenticatedOrPumpDevice, is_valid_pump_device
 
 from camera_frames.models import CameraDevice
 
@@ -487,7 +491,7 @@ class PotCustomLabelUpdateView(generics.UpdateAPIView):
         )
 
 class ActiveExperimentSensorConfigView(APIView):
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticatedOrPumpDevice]
     authentication_classes = []
 
     HARDWARE_QUERY_PARAMS = {

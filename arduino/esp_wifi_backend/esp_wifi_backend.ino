@@ -140,6 +140,7 @@ void fetchSensorConfigs() {
       continue;
     }
 
+    http.addHeader("X-Pump-Device-Key", PUMP_DEVICE_API_KEY);
     int status = http.GET();
     if (status == 200) {
       String response = http.getString();
