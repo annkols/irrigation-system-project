@@ -114,9 +114,13 @@ class PushServiceTests(TestCase):
     def test_cooldown_is_independent_and_has_no_daily_limit(self, collect, send):
         items = [
             self.make_alert(pot=1),
-            self.make_alert(pot=2),
-            self.make_alert(pot=1, metric="air_temperature"),
             self.make_alert(pot=1, notif_type="measurement_anomaly"),
+            self.make_alert(pot=2, notif_type="measurement_anomaly"),
+            self.make_alert(
+                pot=1,
+                metric="air_temperature",
+                notif_type="measurement_anomaly",
+            ),
         ]
         collect.return_value = items
         send.side_effect = [

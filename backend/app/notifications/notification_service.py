@@ -1,4 +1,5 @@
 from datetime import timedelta
+from hashlib import sha256
 
 from django.db.models import Q
 from django.utils import timezone
@@ -118,6 +119,7 @@ def collect_notifications(user, *, include_dismissed=False):
         # błędy czujników
         if is_in_progress:
             monitored_pots = exp.pots.filter(is_monitored=True)
+            missing_readings = []
 
             # brakujące pomiary, z jsona z konfiguracją: pola modelu
             sensor_fields = {
@@ -168,33 +170,25 @@ def collect_notifications(user, *, include_dismissed=False):
                         else exp.started_at
                     )
 
-                    notif_marker = (
+                    measurement_marker = (
                         latest_per_sensor_measurement.pk
                         if latest_per_sensor_measurement
                         else "no_measurements"
                     )
 
-                    notif_id = (f"sensor_missing_{exp.id}_{pot.position}_{sensor_key}_{notif_marker}")
-
                     elapsed_seconds = (now - last_measurement_time).total_seconds()
 
                     if elapsed_seconds > threshold_seconds:
-                        if notif_id not in dismissed_ids:
-                            notifications.append({
-                                "id": notif_id,
-                                "type": "sensor_error",
-                                "experiment_id": exp.id,
-                                "params": {
-                                    "name": exp.name,
-                                    "metric_key": sensor_key,
-                                    "pot": pot.position
-                                },
-                                "created_at": (
-                                    last_measurement_time
-                                    + timedelta(seconds=threshold_seconds)
-                                )
-                            })
-                        # nie trzeba sprawdzać anomalii
+                        missing_readings.append({
+                            "pot": pot.position,
+                            "metric_key": sensor_key,
+                            "measurement_marker": measurement_marker,
+                            "detected_at": (
+                                last_measurement_time
+                                + timedelta(seconds=threshold_seconds)
+                            ),
+                        })
+                        # Nie sprawdzamy anomalii dla nieaktualnego odczytu.
                         continue
 
 
@@ -230,6 +224,42 @@ def collect_notifications(user, *, include_dismissed=False):
                                         "condition": anomaly},
                                     "created_at": latest_per_sensor_measurement.created_at
                                 })
+
+            # One hardware/data outage should produce one notification for
+            # the experiment, even if several sensors in several pots are
+            # missing. The digest stays stable while the same set of readings
+            # remains missing, so polling does not create duplicates.
+            if missing_readings:
+                incident_signature = "|".join(
+                    sorted(
+                        f"{item['pot']}:{item['metric_key']}:{item['measurement_marker']}"
+                        for item in missing_readings
+                    )
+                )
+                incident_marker = sha256(
+                    incident_signature.encode("utf-8")
+                ).hexdigest()[:16]
+                notif_id = f"sensor_error_{exp.id}_{incident_marker}"
+
+                if notif_id not in dismissed_ids:
+                    notifications.append({
+                        "id": notif_id,
+                        "type": "sensor_error",
+                        "experiment_id": exp.id,
+                        "params": {
+                            "name": exp.name,
+                            "missing_count": len(missing_readings),
+                            "missing_pots": sorted({
+                                item["pot"] for item in missing_readings
+                            }),
+                            "missing_metrics": sorted({
+                                item["metric_key"] for item in missing_readings
+                            }),
+                        },
+                        "created_at": max(
+                            item["detected_at"] for item in missing_readings
+                        ),
+                    })
 
     return sorted(
         notifications,

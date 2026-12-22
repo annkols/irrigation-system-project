@@ -45,7 +45,7 @@
     "experiment_ended_message": "The experiment \"{{name}}\" has reached its planned end time.",
 
     "sensor_error_title": "Sensor Error",
-    "sensor_error_message": "Sensor data stream has stopped in experiment \"{{name}}\" for pot \"{{pot}}\".",
+    "sensor_error_message": "Hardware data transmission has stopped in experiment \"{{name}}\".",
 
     "experiment_ending_soon_title": "Experiment ending soon",
     "experiment_ending_soon_message": "Experiment \"{{name}}\" ends in 24 hours.",

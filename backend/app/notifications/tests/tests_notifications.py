@@ -93,8 +93,9 @@ class NotificationTests(APITestCase):
 
         self.assertEqual(len(alerts), 1)
         self.assertEqual(alerts[0]["experiment_id"], self.experiment.pk)
-        self.assertEqual(alerts[0]["params"]["metric_key"], "soil_moisture")
-        self.assertEqual(alerts[0]["params"]["pot"], 1)
+        self.assertEqual(alerts[0]["params"]["missing_count"], 1)
+        self.assertEqual(alerts[0]["params"]["missing_metrics"], ["soil_moisture"])
+        self.assertEqual(alerts[0]["params"]["missing_pots"], [1])
 
     def test_no_alert_before_two_measurement_intervals(self):
         self.experiment.started_at = timezone.now() - timedelta(seconds=60)
@@ -144,7 +145,7 @@ class NotificationTests(APITestCase):
 
         alerts = self.get_notifications("sensor_error")
         self.assertEqual(len(alerts), 1)
-        self.assertEqual(alerts[0]["params"]["metric_key"], "air_temperature")
+        self.assertEqual(alerts[0]["params"]["missing_metrics"], ["air_temperature"])
 
 
 
@@ -163,7 +164,7 @@ class NotificationTests(APITestCase):
 
         alerts = self.get_notifications("sensor_error")
         self.assertEqual(len(alerts), 1)
-        self.assertEqual(alerts[0]["params"]["metric_key"], "soil_moisture")
+        self.assertEqual(alerts[0]["params"]["missing_metrics"], ["soil_moisture"])
 
 
 
@@ -174,7 +175,25 @@ class NotificationTests(APITestCase):
         alerts = self.get_notifications("sensor_error")
 
         self.assertEqual(len(alerts), 1)
-        self.assertEqual(alerts[0]["params"]["pot"], 2)
+        self.assertEqual(alerts[0]["params"]["missing_pots"], [2])
+
+    def test_missing_sensors_and_pots_are_aggregated_into_one_alert(self):
+        self.experiment.sensor_frequencies = {
+            "soil_moisture": 60,
+            "soil_temperature": 60,
+        }
+        self.experiment.save(update_fields=["sensor_frequencies"])
+        self.create_pot(2)
+
+        alerts = self.get_notifications("sensor_error")
+
+        self.assertEqual(len(alerts), 1)
+        self.assertEqual(alerts[0]["params"]["missing_count"], 4)
+        self.assertEqual(alerts[0]["params"]["missing_pots"], [1, 2])
+        self.assertEqual(
+            alerts[0]["params"]["missing_metrics"],
+            ["soil_moisture", "soil_temperature"],
+        )
 
     def test_unmonitored_pot_is_ignored(self):
         self.create_pot(2, monitored=False)
@@ -341,15 +360,10 @@ class NotificationTests(APITestCase):
             alerts = self.get_notifications("sensor_error")
 
             self.assertEqual(len(alerts), 1)
-
+            self.assertEqual(alerts[0]["params"]["missing_count"], 1)
             self.assertEqual(
-                alerts[0]["id"],
-                f"sensor_missing_{self.experiment.pk}_1_soil_moisture_{sensor_measurement.pk}"
-            )
-
-            self.assertEqual(
-                alerts[0]["params"]["metric_key"],
-                "soil_moisture"
+                alerts[0]["params"]["missing_metrics"],
+                ["soil_moisture"],
             )
 
 

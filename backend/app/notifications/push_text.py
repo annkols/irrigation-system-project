@@ -69,8 +69,8 @@ def push_text(notification):
     if notif_type == "sensor_error":
 
         return (
-            f"Błąd odczytów sensora {sensor}:",
-            f'Wstrzymano przesył danych z czujnika {sensor} w doświadczeniu "{exp_name}" dla doniczki {params.get("pot")}.'
+            "Błąd odczytów:",
+            f'Wstrzymano przesył danych ze sprzętu w doświadczeniu "{exp_name}".'
         )
 
     if notif_type == "measurement_anomaly":
@@ -80,4 +80,4 @@ def push_text(notification):
             f'Ostatni pomiar {sensor} w doświadczeniu  {exp_name} dla doniczki {params.get("pot")}: {params.get("value")} przekroczył {ANOMALIE.get(params.get("condition"))}: {params.get("limit")}).'
         )
 
-    return 
+    return

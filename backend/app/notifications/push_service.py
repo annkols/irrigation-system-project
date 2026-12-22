@@ -32,11 +32,7 @@ def alert_key(item):
         )
 
     if item["type"] == "sensor_error":
-        return (
-            f"sensor_error:{item['experiment_id']}:"
-            f"{params.get('pot')}:"
-            f"{params.get('metric_key')}"
-        )
+        return f"sensor_error:{item['experiment_id']}"
 
     return f"event:{item['id']}"
 
