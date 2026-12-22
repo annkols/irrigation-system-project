@@ -1,9 +1,40 @@
+/* ikony Material Symbols, plik czcionki z paczki @fontsource/material-symbols-outlined */
+@font-face {
+  font-family: 'Material Symbols Outlined';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url('../node_modules/@fontsource/material-symbols-outlined/files/material-symbols-outlined-latin-400-normal.woff2') format('woff2');
+}
+
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined';
+  font-weight: normal;
+  font-style: normal;
+  font-size: 24px;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'liga';
+}
 
 body {
   margin: 0;
-  font-family: 'Inter', sans-serif;
+  font-family: var(--font-main);
   background: var(--color-bg-main);
   color: var(--color-text-main);
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
 }
 
 /* ===== PO ZMIANIE WYGLĄDU FRONTENDU 09.07.2026 ===== */
@@ -32,7 +63,7 @@ body {
   --color-border-divider: #F3F4F6;
   --color-error: #DC2626;
 
-  --font-main: 'Hanken Grotesk', system-ui, -apple-system, sans-serif;
+  --font-main: 'Inter Variable', system-ui, -apple-system, sans-serif;
   --radius-normal: 6px;
   --radius-card: 8px;
   --shadow-card: 0 4px 12px rgba(0, 0, 0, 0.02);
@@ -67,7 +98,7 @@ body {
   --color-border-divider: #33413C;
   --color-error: #F87171;
 
-  --font-main: 'Hanken Grotesk', system-ui, -apple-system, sans-serif;
+  --font-main: 'Inter Variable', system-ui, -apple-system, sans-serif;
   --radius-normal: 6px;
   --radius-card: 8px;
   --shadow-card: 0 4px 12px rgba(0, 0, 0, 0.02);
@@ -752,7 +783,7 @@ textarea:focus {
   min-height:100vh;
   background:var(--color-bg-main);
   color: var(--color-text-main);
-  font-family:'Inter',sans-serif;
+  font-family: var(--font-main);
 }
 
 .dashboard-content{
@@ -989,7 +1020,7 @@ textarea:focus {
 
 .react-datepicker {
   border-color: var(--color-primary-light);
-  font-family: Inter, sans-serif;
+  font-family: var(--font-main);
 }
 
 .react-datepicker__header {
@@ -1303,7 +1334,7 @@ textarea:focus {
   max-width: 760px;
   margin: 0;
   color: #fff; /* tego koloru nie zmieniac bo w ciemnym motywie start bedzie nieczytelny */
-  font-family: Inter, sans-serif;
+  font-family: var(--font-main);
   font-size: clamp(34px, 5vw, 42px);
   font-weight: 900;
   line-height: 1.2;
@@ -1327,7 +1358,7 @@ textarea:focus {
   border: 2px solid #fff; /* tego koloru nie zmieniac bo w ciemnym motywie start bedzie nieczytelny */
   border-radius: 50px;
   color: #fff; /* tego koloru nie zmieniac bo w ciemnym motywie start bedzie nieczytelny */
-  font-family: Inter, sans-serif;
+  font-family: var(--font-main);
   font-size: 16px;
   font-weight: 600;
   cursor: pointer;
@@ -1338,7 +1369,7 @@ textarea:focus {
   max-width: 100%;
   margin: 0;
   color: rgba(255, 255, 255, 0.78);
-  font-family: Inter, sans-serif;
+  font-family: var(--font-main);
   font-size: 12px;
   line-height: 1.4;
 }
@@ -1357,7 +1388,7 @@ textarea:focus {
 }
 
 .start-more > span {
-  font-family: Inter, sans-serif;
+  font-family: var(--font-main);
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 2px;
@@ -1410,7 +1441,7 @@ textarea:focus {
 .start-about-heading h2 {
   margin: 0;
   color: var(--color-text-main);
-  font-family: Inter, sans-serif;
+  font-family: var(--font-main);
   font-size: 32px;
   font-weight: 700;
   line-height: 1.2;
@@ -1425,7 +1456,7 @@ textarea:focus {
 .start-about-description {
   margin: 0;
   color: var(--color-text-light);
-  font-family: Inter, sans-serif;
+  font-family: var(--font-main);
   font-size: 18px;
   line-height: 1.75;
 }
@@ -1441,7 +1472,7 @@ textarea:focus {
   align-items: flex-start;
   gap: 4px;
   color: var(--color-text-light);
-  font-family: Inter, sans-serif;
+  font-family: var(--font-main);
   font-size: 18px;
   line-height: 1.7;
 }
@@ -2028,6 +2059,12 @@ textarea:focus {
   grid-template-columns:repeat(3,1fr);
   gap:14px;
   margin:20px 0;
+}
+
+.card-stats > div{
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
 }
 
 .card-stats .label{
@@ -2972,7 +3009,7 @@ textarea:focus {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  font-family:'Inter',sans-serif;
+  font-family: var(--font-main);
 }
 
 .exp-topbar {
