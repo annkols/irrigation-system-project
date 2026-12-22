@@ -6,6 +6,7 @@
 #include "SD_MMC.h"
 #include "esp_http_server.h"
 #include "arduino_secrets.h"
+#include <time.h>
 
 // Piny płytki ESP32-CAM używanej z sensorem OV3660.
 // Model sensora jest sprawdzany po inicjalizacji; sama mapa pinów zależy od płytki.
@@ -111,6 +112,24 @@ static esp_err_t stream_handler(httpd_req_t *req) {
   return res;
 }
 
+bool clockReady = false;
+
+bool syncClock() {
+  configTime(0, 0, "pool.ntp.org", "time.nist.gov");
+
+  const time_t minValidTime = 1700000000;
+  unsigned long startedAt = millis();
+  time_t now = time(nullptr);
+
+  while (now < minValidTime && millis() - startedAt < 15000) {
+    delay(250);
+    now = time(nullptr);
+  }
+
+  return now >= minValidTime;
+}
+
+
 void startCameraServer() {
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
   config.server_port = 80;
@@ -157,8 +176,10 @@ void addUploadHeaders(HTTPClient &http) {
 }
 
 int sendFrameBuffer(uint8_t *data, size_t length) {
+  if (!clockReady) return -1;
+
   WiFiClientSecure client;
-  client.setInsecure();
+  client.setCACert(BACKEND_CA_CERT);
   HTTPClient http;
 
   if (!http.begin(client, CAMERA_UPLOAD_URL)) {
@@ -206,8 +227,10 @@ bool saveFrameToSd(const uint8_t *data, size_t length) {
 }
 
 int sendStoredFrame(File &file) {
+  if (!clockReady) return -1;
+
   WiFiClientSecure client;
-  client.setInsecure();
+  client.setCACert(BACKEND_CA_CERT);
   HTTPClient http;
 
   if (!http.begin(client, CAMERA_UPLOAD_URL)) {
@@ -387,6 +410,12 @@ void setup() {
   Serial.println(":81/stream");
 
   // startCameraServer();
+
+  clockReady = syncClock();
+  if (!clockReady) {
+    Serial.println("Nie ustawiono czasu — wysyłanie HTTPS wyłączone");
+  }
+
 }
 
 void loop() {

@@ -1,3 +1,6 @@
+import secrets
+from django.conf import settings
+
 from rest_framework.permissions import BasePermission
 
 from .models import ExperimentCollaborator
@@ -173,3 +176,23 @@ class CanControlPump(BasePermission):
             can_control_pump=True
         ).exists()
 
+def is_valid_pump_device(request):
+    expected = getattr(settings, 'PUMP_DEVICE_API_KEY', '')
+    provided = request.headers.get('X-Pump-Device-Key', '')
+
+    return bool(
+        expected
+        and provided
+        and secrets.compare_digest(expected, provided)
+    )
+
+class IsAuthenticatedOrPumpDevice(BasePermission):
+    def has_permission(self, request, view):
+        return (
+            bool(request.user and request.user.is_authenticated)
+            or is_valid_pump_device(request)
+        )
+    
+class IsPumpDevice(BasePermission):
+    def has_permission(self, request, view):
+        return is_valid_pump_device(request)

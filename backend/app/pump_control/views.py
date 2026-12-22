@@ -14,25 +14,7 @@ from .models import PumpCommand
 from .serializers import PumpCommandSerializer
 
 from experiments.models import Experiment, Pot
-from experiments.permissions import CanControlPump, CanViewExperiment
-
-
-def is_valid_pump_device(request):
-    expected = getattr(settings, 'PUMP_DEVICE_API_KEY', '')
-    provided = request.headers.get('X-Pump-Device-Key', '')
-
-    return bool(
-        expected
-        and provided
-        and secrets.compare_digest(expected, provided)
-    )
-
-class IsAuthenticatedOrPumpDevice(BasePermission):
-    def has_permission(self, request, view):
-        return (
-            bool(request.user and request.user.is_authenticated)
-            or is_valid_pump_device(request)
-        )
+from experiments.permissions import CanControlPump, CanViewExperiment, IsAuthenticatedOrPumpDevice, is_valid_pump_device
 
 
 def get_experiment_for_pump_command(command):

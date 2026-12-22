@@ -8,12 +8,16 @@ from rest_framework.test import APITestCase
 
 from experiments.models import Experiment
 from .models import Measurement
-
+from django.test import override_settings
 
 User = get_user_model()
 
-
+@override_settings(PUMP_DEVICE_API_KEY="test-pump-device-key")
 class MeasurementApiTests(APITestCase):
+    def setUp(self):
+        self.client.credentials(
+            HTTP_X_PUMP_DEVICE_KEY="test-pump-device-key"
+        )
     def test_list_filters_measurements_by_experiment_for_owner(self):
         owner = User.objects.create_user(username="owner", password="test-password")
         experiment = Experiment.objects.create(name="Owned", owner=owner, sensor_set_id=1)
@@ -325,3 +329,57 @@ class MeasurementApiTests(APITestCase):
         self.assertIn(",2,1,", content)
         self.assertNotIn(",2,1,90", content)
         self.assertNotIn("+00:00", content)
+
+    def test_create_measurement_requires_device_key(self):
+        self.client.credentials()
+
+        experiment = Experiment.objects.create(
+            name="Unauthorized measurement test",
+            sensor_set_id=1,
+        )
+
+        response = self.client.post(
+            reverse("measurement-list-create"),
+            {
+                "experiment_id": experiment.id,
+                "station_number": 1,
+                "pot_number": 1,
+                "moisture_percent": 50,
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+        self.assertEqual(Measurement.objects.count(), 0)
+
+    def test_create_measurement_rejects_invalid_device_key(self):
+        self.client.credentials(
+            HTTP_X_PUMP_DEVICE_KEY="wrong-key"
+        )
+
+        experiment = Experiment.objects.create(
+            name="Invalid key measurement test",
+            sensor_set_id=1,
+        )
+
+        response = self.client.post(
+            reverse("measurement-list-create"),
+            {
+                "experiment_id": experiment.id,
+                "station_number": 1,
+                "pot_number": 1,
+                "moisture_percent": 50,
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+        self.assertEqual(Measurement.objects.count(), 0)

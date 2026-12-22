@@ -161,19 +161,35 @@ class ExperimentActiveSensorConfigTests(APITestCase):
         self.assertEqual(response.data["sensor_set_id"], 1)
 
 
-    def test_active_sensor_config_does_not_require_authentication(self):
-
+    def test_active_sensor_config_requires_authentication(self):
         self.client.force_authenticate(user=None)
-
-        experiment = self.new_experiment()
+        self.new_experiment()
 
         response = self.client.get(
             self.url,
             {"sensor_set_id": 1},
         )
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["experiment_id"], experiment.pk)
+        self.assertIn(
+            response.status_code,
+            (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN),
+        )
+
+    def test_active_sensor_config_forbids_user_without_experiment_access(self):
+        other_user = User.objects.create_user(
+            username="other_user",
+            email="other@example.com",
+            password="OtherPass123!",
+            is_active=True,
+        )
+        self.new_experiment(owner=other_user)
+
+        response = self.client.get(
+            self.url,
+            {"sensor_set_id": 1},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
 
     def test_active_sensor_config_uses_default_frequency_when_no_sensor_frequencies(self):

@@ -14,7 +14,7 @@ from rest_framework.permissions import IsAuthenticated
 import openpyxl
 
 from experiments.models import Experiment
-from experiments.permissions import CanViewExperiment, IsExperimentOwner
+from experiments.permissions import CanViewExperiment, IsExperimentOwner, IsPumpDevice
 from .models import Measurement
 from .serializers import MeasurementSerializer
 
@@ -25,7 +25,7 @@ class MeasurementListCreateView(generics.ListCreateAPIView):
 
     def get_permissions(self):
         if self.request.method == 'POST':
-            return [AllowAny()]
+            return [IsPumpDevice()]
         return [CanViewExperiment()]
 
     def get_queryset(self):
