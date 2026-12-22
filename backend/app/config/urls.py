@@ -29,6 +29,7 @@ urlpatterns = [
     path('api/', include('pump_control.urls')),
     path('api/', include('camera_frames.urls')),
     path('api/', include('notes.urls')),
+    path("api/", include("notifications.urls")),
 ]
 
 if settings.DEBUG:

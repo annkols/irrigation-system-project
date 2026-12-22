@@ -220,8 +220,8 @@ class ExperimentSerializer(serializers.ModelSerializer):
                 keyword_names,
             )
 
-            ExperimentCollaborator.objects.bulk_create([
-                ExperimentCollaborator(
+            for item in initial_collaborators:
+                ExperimentCollaborator.objects.create(
                     experiment=experiment,
                     user=item["user"],
                     **{
@@ -229,8 +229,6 @@ class ExperimentSerializer(serializers.ModelSerializer):
                         for field in PERMISSION_FIELDS
                     }
                 )
-                for item in initial_collaborators
-            ])
 
         return experiment
 

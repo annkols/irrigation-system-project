@@ -14,12 +14,8 @@ from .views import (
     UserSearchView,
     CurrentUserProfilePictureView,
     UserProfilePictureView,
-    UserNotificationsView,
-    DismissNotificationView,
     PasswordResetRequestView,
-    PasswordResetConfirmView
-
-)
+    PasswordResetConfirmView)
 
 urlpatterns = [
     path('users/', UserListView.as_view(), name='user-list'),
@@ -34,10 +30,10 @@ urlpatterns = [
     path("auth/me/delete/", UserSelfDeleteView.as_view(), name="user-self-delete"),
     path("users/<int:pk>/deactivate/", UserDeactivateView.as_view(), name="user-deactivate"),
     path("users/<int:pk>/activate/", UserActivateView.as_view(), name="user-activate"),
+
     path("auth/me/avatar/", CurrentUserProfilePictureView.as_view(), name="auth-me-avatar"),
     path("users/<int:pk>/avatar/", UserProfilePictureView.as_view(), name="user-avatar"),
-    path('notifications/', UserNotificationsView.as_view(), name='user-notifications'),
-    path('notifications/dismiss/', DismissNotificationView.as_view(), name='notification-dismiss'),
+
     path("auth/password-reset/", PasswordResetRequestView.as_view(), name="auth-password-reset"),
     path("auth/password-reset/confirm/", PasswordResetConfirmView.as_view(), name="auth-password-reset-confirm")
 ]

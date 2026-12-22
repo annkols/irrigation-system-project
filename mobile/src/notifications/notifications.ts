@@ -64,27 +64,3 @@ export async function registerForPushNotifications() {
 
     return token.data;
 }
-
-export async function testMissingMeasurementsAlert() {
-    const { status } =
-        await Notifications.requestPermissionsAsync();
-
-    if (status !== "granted") {
-        console.log("Notification permission denied");
-        return;
-    }
-
-    await Notifications.scheduleNotificationAsync({
-        content: {
-            title: "Brak pomiarów",
-            body: "Stacja 1 nie przesłała nowych pomiarów od 5 minut.",
-            data: {
-                type: "missing_measurements",
-                station_number: 1,
-            },
-        },
-        trigger: null,
-    });
-
-    console.log("Test notification scheduled");
-}

@@ -30,7 +30,7 @@ DEBUG = os.environ.get('DEBUG', 'False').lower() == 'true'
 
 ALLOWED_HOSTS = [
     host.strip()
-    for host in os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1,10.104.38.227').split(',')
+    for host in os.environ.get('ALLOWED_HOSTS', 'localhost, 127.0.0.1').split(',')
     if host.strip()
 ]
 
@@ -58,6 +58,7 @@ INSTALLED_APPS = [
     'rest_framework',
     'rest_framework_simplejwt.token_blacklist',
     'corsheaders',
+    'notifications'
 ]
 
 MIDDLEWARE = [

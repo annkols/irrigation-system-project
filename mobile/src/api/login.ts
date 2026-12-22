@@ -1,31 +1,35 @@
-import * as SecureStore from "expo-secure-store";
+import { getApiUrl } from "./config";
+import { saveTokens } from "./auth";
+import { ApiError } from "./access";
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL;
+import { LoginResponse } from "@/types/loginResponse";
 
-if (!API_URL) {
-    throw new Error("Configure EXPO_PUBLIC_API_URL");
-}
-
+// POST z danymi do zalogowania i zapisanie tokenu sesji
 export async function login(email: string, password: string) {
 
-    const response = await fetch(`${API_URL}/auth/login/`, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-            email, password,
-        }),
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-        throw new Error(data.detail || "Login failed");
+    let response: Response;
+    
+    try {
+         response = await fetch(`${getApiUrl()}/auth/login/`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+                email, password,
+            }),
+        });
+    } catch {
+        throw new ApiError("Network connection failed", 500)
     }
 
-    await SecureStore.setItemAsync("access_token", data.access);
-    await SecureStore.setItemAsync("refresh_token", data.refresh);
+    const data = await response.json().catch(() => null);
 
-    return data;
+    if (!response.ok) {
+        throw new ApiError(data?.detail || "Login failed", response.status);
+    }
+
+    await saveTokens(data.access, data.refresh);
+
+    return data as LoginResponse;
 }

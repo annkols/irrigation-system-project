@@ -1,28 +1,29 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "expo-router";
-import {
-    ActivityIndicator,
-    FlatList,
-    Pressable,
-    StyleSheet,
-    Text,
-    View,
-} from "react-native";
+import { ActivityIndicator, FlatList, Text, View } from "react-native";
 
 import { getOwnedExperiments } from "@/api/experiments";
+import { getLatestMeasurement } from "@/api/measurements";
+
 import type { Experiment } from "@/types/experiments";
-import TestNotificationButton from "@/components/test";
+
+import ExperimentCard from "@/components/experiment_list_card";
+
+import { theme } from "@/styles/theme";
+import { experimentListStyles } from "@/styles/experiment-list";
+import { globalStyles } from "@/styles/global-styles";
 
 
 export default function Experiments() {
-
+   
     const router = useRouter();
 
     const [experiments, setExperiments] = useState<Experiment[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
-
+    const [lastMeasurements, setLastMeasurements] =useState<Record<number, string | null>>({}); // wykorzystujemy id eksperymentu jako klucz
+    
     useEffect(() => {
 
         let active = true;
@@ -30,10 +31,32 @@ export default function Experiments() {
         async function loadExperiments() {
 
             try {
-                const data = await getOwnedExperiments();
+                const experimentData = await getOwnedExperiments();
+                
+                const latestMeasurements = await Promise.allSettled(
+
+                    experimentData.map(async experiment => {
+                        const measurement = await getLatestMeasurement(experiment.id);
+
+                        return {
+                            experimentId: experiment.id,
+                            createdAt: measurement?.created_at ?? null,
+                        };
+                    })
+                );
+
+                const measurementData: Record<number, string | null> = {};
+
+                latestMeasurements.forEach(result => {
+                    if (result.status === "fulfilled") {
+                        measurementData[result.value.experimentId] =
+                            result.value.createdAt;
+                    }
+                });
 
                 if (active) {
-                    setExperiments(data);
+                    setExperiments(experimentData);
+                    setLastMeasurements(measurementData)
                 }
 
             } catch (error) {
@@ -52,12 +75,13 @@ export default function Experiments() {
 
         loadExperiments();
 
+
+
         return () => {
             active = false;
         };
 
     }, []);
-
 
     function openExperiment(id: number) {
 
@@ -68,59 +92,41 @@ export default function Experiments() {
     }
 
     return (
-        <View style={styles.container}>
-
-            <Text style={styles.name}>Lista eksperymentów</Text>
-
-            <TestNotificationButton />
+        <View style={experimentListStyles.container}>
 
             {loading ? (
                 <ActivityIndicator size="large" />
             ) : error ? (
                 <Text>{error}</Text>
             ) : (
-                
+            
                 <FlatList
+                    style={experimentListStyles.container}
+                    contentContainerStyle={experimentListStyles.content}
+
                     data={experiments}
                     keyExtractor={(item) => item.id.toString()}
+
+                    ListHeaderComponent={
+                        <Text style={globalStyles.title}>
+                            Wszystkie eksperymenty:
+                        </Text>
+                    }
+
                     renderItem={({ item }) => (
-                        <Pressable
-                            style={styles.card}
+                        <ExperimentCard
+                            experiment={item}
+                            lastMeasurement={lastMeasurements[item.id] ?? null}
                             onPress={() => openExperiment(item.id)}
-                        >
-                            <Text style={styles.name}>{item.name}</Text>
-                            <Text>{item.plant_name}</Text>
-                        </Pressable>
+                        />
                     )}
                     ListEmptyComponent={
-                        <Text>Brak eksperymentów.</Text>
+                        <Text style={globalStyles.centerText}>
+                            Nie masz jeszcze żadnych eksperymentów.
+                        </Text>
                     }
                 />
             )}
-
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-        padding: 20,
-    },
-    title: {
-        fontSize: 24,
-        fontWeight: "bold",
-        marginBottom: 20,
-    },
-    card: {
-        padding: 16,
-        marginBottom: 12,
-        borderWidth: 1,
-        borderColor: "#ccc",
-        borderRadius: 8,
-    },
-    name: {
-        fontSize: 18,
-        fontWeight: "bold",
-    },
-});

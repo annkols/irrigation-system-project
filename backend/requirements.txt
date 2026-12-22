@@ -6,6 +6,7 @@ djangorestframework-simplejwt>=5.5.1,<6.0
 django-cors-headers
 openpyxl
 Pillow>=10.0.0
+requests>=2.31
 
 fastapi
 anyio>=4.14.2

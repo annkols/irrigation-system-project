@@ -1,33 +1,39 @@
-
 import { useEffect, useState } from "react";
-import { useLocalSearchParams } from "expo-router";
-import {
-    ActivityIndicator,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View,
-} from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { ActivityIndicator, ScrollView, Text, View, Pressable } from "react-native";
+import { Chip } from "react-native-paper";
 
 import { getExperiment } from "@/api/experiments";
-import { getLatestMeasurement } from "@/api/measurements";
+import { getMeasurements } from "@/api/measurements";
 
 import type { Measurement } from "@/types/measurements";
 import type { Experiment } from "@/types/experiments";
 
-function formatMeasurement(value: number | null, unit: string) {
+import ExperimentMeasurementCard from "@/components/experiment_detail_card";
+import ExperimentOverviewCard from "@/components/experiment_overview_card";
 
-    return value === null ? "Brak danych" : `${value} ${unit}`;
-}
+import { calculateExperimentProgress } from "@/utils/experiment";
+
+import { toMeasurementItems } from "@/utils/measurements";
+
+import { experimentDetailStyles } from "@/styles/experiment-detail"
 
 export default function ExperimentDetails() {
 
-    const { id } = useLocalSearchParams<{ id: string }>();
+    const { id, pot } = useLocalSearchParams<{
+        id: string;
+        pot?: string;
+    }>();
 
     const [experiment, setExperiment] = useState<Experiment | null>(null);
-    const [measurement, setMeasurement] = useState<Measurement | null>(null);
+    const [measurements, setMeasurements] = useState<Measurement[]>([]);
+    const [measurementLoading, setMeasurementLoading] = useState(false);
+    const [measurementError, setMeasurementError] = useState("");
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const [selectedPot, setSelectedPot] = useState<number | undefined>(undefined);
+
+    const router= useRouter()
 
     useEffect(() => {
 
@@ -37,6 +43,7 @@ export default function ExperimentDetails() {
 
             setLoading(true);
             setError("");
+            setMeasurements([]);
 
             try {
                 if (!id || !/^\d+$/.test(id)) {
@@ -45,20 +52,25 @@ export default function ExperimentDetails() {
 
                 const experimentId = Number(id);
 
-                const [experimentData, measurementData] = await Promise.all([
-                    getExperiment(experimentId),
-                    getLatestMeasurement(experimentId),
-                ]);
+                const experimentData = await getExperiment(experimentId);
+
+                const requestedPot = Number(pot);
+
+                const initialPot = experimentData.pot_numbers.includes(requestedPot)
+                    ? requestedPot
+                    : experimentData.pot_numbers[0];
 
                 if (active) {
                     setExperiment(experimentData);
-                    setMeasurement(measurementData);
+                    setSelectedPot(initialPot);
                 }
 
             } catch (error) {
                 if (active) {
                     setError(
-                        error instanceof Error ? error.message : "Nie udało się pobrać danych."
+                        error instanceof Error
+                            ? error.message
+                            : "Nie udało się pobrać danych."
                     );
                 }
 
@@ -75,15 +87,63 @@ export default function ExperimentDetails() {
             active = false;
         };
 
-    }, [id]);
+    }, [id, pot]);
+
+    const experimentId = experiment?.id;
+
+    useEffect(() => {
+
+        if (experimentId === undefined) {
+            return;
+        }
+
+        let active = true;
+
+        async function loadMeasurements() {
+
+            setMeasurementLoading(true);
+            setMeasurementError("");
+
+            try {
+                const measurementData = await getMeasurements(
+                    experimentId!
+                );
+
+                if (active) {
+                    setMeasurements(measurementData);
+                }
+
+            } catch (error) {
+                if (active) {
+                    setMeasurementError(
+                        error instanceof Error
+                            ? error.message
+                            : "Nie udało się pobrać pomiarów."
+                    );
+                }
+
+            } finally {
+                if (active) {
+                    setMeasurementLoading(false);
+                }
+            }
+        }
+
+        void loadMeasurements();
+
+        return () => {
+            active = false;
+        };
+
+    }, [experimentId]);
 
     if (loading) {
-        return <ActivityIndicator size="large" style={styles.center} />;
+        return <ActivityIndicator size="large"/>;
     }
 
     if (error) {
         return (
-            <View style={styles.center}>
+            <View>
                 <Text>{error}</Text>
             </View>
         );
@@ -93,85 +153,75 @@ export default function ExperimentDetails() {
         return <Text>Nie znaleziono eksperymentu.</Text>;
     }
 
+    const measurementItems = selectedPot !== undefined
+        ? toMeasurementItems(
+            measurements,
+            selectedPot,
+            experiment.sensor_frequencies
+        )
+        : [];
+
     return (
-        <ScrollView style={styles.container}>
+         <ScrollView style={experimentDetailStyles.container}>
+            
+            <View style={experimentDetailStyles.content}>                
+                <ExperimentOverviewCard
+                    name={experiment.name}
+                    plantName={experiment.plant_name || "-"}
+                    progress={calculateExperimentProgress(experiment)}
+                    collaborators={
+                        experiment.collaborators.map(collaborator => {
+                            const user = collaborator.user;
 
-            <Text style={styles.title}>{experiment.name}</Text>
-            <Text>Roślina: {experiment.plant_name}</Text>
-            <Text>Status: {experiment.status}</Text>
-            <Text>{experiment.description}</Text>
+                            return `${user.first_name} ${user.last_name}`.trim()
+                                || user.username
+                                || user.email;
+                        })
+                    }
+                />
 
-            <Text style={styles.subtitle}>Ostatni pomiar</Text>
+                <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={experimentDetailStyles.potSelector}
+                >
+                    {experiment.pot_numbers.map(potNumber => (
+                        <Chip
+                            key={potNumber}
+                            selected={selectedPot === potNumber}
+                            onPress={() => setSelectedPot(potNumber)}
+                        >
+                            Doniczka {potNumber}
+                        </Chip>
+                    ))}
+                </ScrollView>
 
-            {measurement ? (
-                <View style={styles.measurements}>
+                {selectedPot === undefined ? (
 
-                    <Text>Doniczka: {measurement.pot_number}</Text>
+                    <Text>Brak monitorowanych doniczek.</Text>
 
-                    <Text>
-                        Wilgotność gleby: {formatMeasurement(measurement.moisture_percent, "%")}
-                    </Text>
+                ) : measurementLoading ? (
 
-                    <Text>
-                        Temperatura gleby: {formatMeasurement(measurement.soil_temperature, "°C")}
-                    </Text>
+                    <ActivityIndicator size="large" />
 
-                    <Text>
-                        Temperatura powietrza: {formatMeasurement(measurement.air_temperature, "°C")}
-                    </Text>
+                ) : measurementError ? (
 
-                    <Text>
-                        Wilgotność powietrza: {formatMeasurement(measurement.air_humidity, "%")}
-                    </Text>
+                    <Text>{measurementError}</Text>
 
-                    <Text>
-                        Ciśnienie: {formatMeasurement(measurement.pressure_hpa, "hPa")}
-                    </Text>
+                ) : measurements.length === 0 ? (
 
-                    <Text>
-                        Natężenie światła: {formatMeasurement(measurement.light_lux, "lux")}
-                    </Text>
+                    <Text>Brak dostępnych pomiarów.</Text>
 
-                    <Text>
-                        Pompa: {measurement.pump_on ? "Włączona" : "Wyłączona"}
-                    </Text>
+                ) : (
 
-                    <Text>
-                        Data pomiaru: {new Date(measurement.created_at).toLocaleString("pl-PL")}
-                    </Text>
+                    <ExperimentMeasurementCard
+                        measurements={measurementItems}
+                    />
 
-                </View>
-            ) : (
-                <Text>Brak pomiarów dla tego eksperymentu.</Text>
-            )}
+                )}
 
+                
+            </View>
         </ScrollView>
     );
 }
-
-const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-        padding: 20,
-    },
-    center: {
-        flex: 1,
-        justifyContent: "center",
-        alignItems: "center",
-    },
-    title: {
-        fontSize: 24,
-        fontWeight: "bold",
-        marginBottom: 12,
-    },
-    subtitle: {
-        fontSize: 20,
-        fontWeight: "bold",
-        marginTop: 24,
-        marginBottom: 12,
-    },
-    measurements: {
-        gap: 12,
-        paddingBottom: 30,
-    },
-});

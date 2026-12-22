@@ -1,3 +1,11 @@
+export type MeasurementItem = {
+    id: string;
+    name: string;
+    icon: string;
+    value: string | null;
+    lastMeasurement: string | null;
+};
+
 export type Measurement = {
     id: number;
     experiment_id: number;

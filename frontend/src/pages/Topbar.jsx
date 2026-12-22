@@ -83,7 +83,10 @@ export default function TopBar({ experimentName, personName }) {
         setNotifications((prev) => prev.filter((n) => n.id !== notification.id));
 
         setIsNotificationsOpen(false);
-        if (notification.experiment_id) {
+        if (
+            notification.experiment_id &&
+            notification.type !== "collaborator_removed"
+        ) {
             navigate(`/experiment/${notification.experiment_id}`);
         }
     };
