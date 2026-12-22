@@ -192,3 +192,7 @@ class IsAuthenticatedOrPumpDevice(BasePermission):
             bool(request.user and request.user.is_authenticated)
             or is_valid_pump_device(request)
         )
+    
+class IsPumpDevice(BasePermission):
+    def has_permission(self, request, view):
+        return is_valid_pump_device(request)
