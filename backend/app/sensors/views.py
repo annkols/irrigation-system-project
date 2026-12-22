@@ -1,6 +1,6 @@
 from django.shortcuts import render
 from rest_framework import generics
-from rest_framework.permissions import AllowAny
+from users.permissions import CanManageSensors
 
 from .models import Sensor
 from .serializers import SensorSerializer
@@ -9,12 +9,10 @@ from .serializers import SensorSerializer
 class SensorListCreateView(generics.ListCreateAPIView):
     queryset = Sensor.objects.all().order_by('id')
     serializer_class = SensorSerializer
-    permission_classes = [AllowAny]
-    authentication_classes = []
+    permission_classes = [CanManageSensors]
 
 
 class SensorDetailView(generics.RetrieveUpdateDestroyAPIView):
     queryset = Sensor.objects.all()
     serializer_class = SensorSerializer
-    permission_classes = [AllowAny]
-    authentication_classes = []
+    permission_classes = [CanManageSensors]

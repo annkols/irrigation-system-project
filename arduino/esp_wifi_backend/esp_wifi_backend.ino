@@ -119,7 +119,10 @@ void sendToBackend(String payload) {
   if (!clockReady || !ensureWifi()) return;
   BearSSL::WiFiClientSecure client;
   client.setTrustAnchors(&backendTrustAnchor);
-  HTTPClient http; http.begin(client, MEASUREMENTS_API_URL); http.addHeader("Content-Type", "application/json");
+  HTTPClient http; 
+  http.begin(client, MEASUREMENTS_API_URL); 
+  http.addHeader("Content-Type", "application/json");
+  http.addHeader("X-Pump-Device-Key", PUMP_DEVICE_API_KEY);
   int status = http.POST(payload);
   Serial.print("POST pomiaru: "); Serial.println(status);
   if (status < 200 || status >= 300) {
