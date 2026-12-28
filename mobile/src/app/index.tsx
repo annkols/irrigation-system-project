@@ -9,9 +9,12 @@ import { ApiError } from "@/api/access";
 
 import { useAuth } from "@/context/auth_context";
 
+
 import { loginScreenStyles } from "@/styles/login-screen";
 import { theme } from "@/styles/theme";
 import { globalStyles } from "@/styles/global-styles";
+
+import PasswordResetDialog from "@/components/password_reset_popup";
 
 const logoSource = require("../../assets/images/logo-color.png");
 const nameSource = require("../../assets/images/name-color.png");
@@ -25,7 +28,7 @@ export default function Index() {
     const [password, setPassword] = useState("");
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
-
+    const [passwordResetVisible, setPasswordResetVisible] =useState(false);
 
     async function handleLogin() {
         if (loading) return;
@@ -158,7 +161,15 @@ export default function Index() {
                             </Text>
                         </View>
                     ) : null}
-                    <Text style={globalStyles.secondaryText}>Nie pamiętasz hasła?</Text>
+                    <Pressable
+                        onPress={() => setPasswordResetVisible(true)}
+                        disabled={loading}
+                        accessibilityRole="button"
+                    >
+                        <Text style={globalStyles.secondaryText}>
+                            Nie pamiętasz hasła?
+                        </Text>
+                    </Pressable>
 
                     <View style={loginScreenStyles.buttonView}>
                         <Button
@@ -178,6 +189,14 @@ export default function Index() {
                     <Text style={[globalStyles.tertiaryText, globalStyles.centerText]} >© Katedra Agronomii · Uniwersytet Przyrodniczy w Poznaniu</Text>
                 </View>
             </ScrollView>
+
+
+            {passwordResetVisible && (
+                <PasswordResetDialog
+                    initialEmail={email}
+                    onClose={() => setPasswordResetVisible(false)}
+                />
+            )}
         </KeyboardAvoidingView>
     );
 }
