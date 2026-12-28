@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ActivityIndicator, ScrollView, Text, View, Pressable } from "react-native";
 import { Chip } from "react-native-paper";
@@ -17,6 +17,8 @@ import { calculateExperimentProgress } from "@/utils/experiment";
 import { toMeasurementItems } from "@/utils/measurements";
 
 import { experimentDetailStyles } from "@/styles/experiment-detail"
+
+const MEASUREMENT_REFRESH_MS = 10000;
 
 export default function ExperimentDetails() {
 
@@ -43,7 +45,9 @@ export default function ExperimentDetails() {
 
             setLoading(true);
             setError("");
+            setExperiment(null);
             setMeasurements([]);
+            setSelectedPot(undefined)
 
             try {
                 if (!id || !/^\d+$/.test(id)) {
@@ -91,29 +95,109 @@ export default function ExperimentDetails() {
 
     const experimentId = experiment?.id;
 
+    const potNumbers = useMemo(() => {
+
+        const planned = experiment?.pot_numbers ?? [];
+
+        const measured = measurements
+            .filter(measurement =>
+                measurement.experiment_id === experiment?.id
+            )
+            .map(measurement => measurement.pot_number);
+
+        const available = planned.length > 0
+            ? planned
+            : measured;
+
+        return [...new Set(available)]
+            .sort((a, b) => a - b);
+
+    }, [experiment, measurements]);
+
+    useEffect(() => {
+
+        if (potNumbers.length === 0) {
+            setSelectedPot(undefined);
+            return;
+        }
+
+        setSelectedPot(currentPot => {
+
+            if (
+                currentPot !== undefined &&
+                potNumbers.includes(currentPot)
+            ) {
+                return currentPot;
+            }
+
+            const requestedPot = Number(pot);
+
+            if (potNumbers.includes(requestedPot)) {
+                return requestedPot;
+            }
+
+            return potNumbers[0];
+        });
+
+    }, [potNumbers, pot]);
+
     useEffect(() => {
 
         if (experimentId === undefined) {
             return;
         }
 
+        const currentExperimentId = experimentId;
+
         let active = true;
+        let latestMeasurementId: number | undefined;
+        let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+
+        setMeasurements([]);
+        setMeasurementLoading(true);
+        setMeasurementError("");
 
         async function loadMeasurements() {
 
-            setMeasurementLoading(true);
-            setMeasurementError("");
-
             try {
-                const measurementData = await getMeasurements(
-                    experimentId!
+
+                const data = await getMeasurements(
+                    currentExperimentId,
+                    latestMeasurementId
                 );
 
-                if (active) {
-                    setMeasurements(measurementData);
+                if (!active) {
+                    return;
                 }
 
+                setMeasurementError("");
+
+                if (data.length === 0) {
+                    return;
+                }
+
+                latestMeasurementId = Math.max(
+                    latestMeasurementId ?? 0,
+                    ...data.map(measurement => measurement.id)
+                );
+
+                setMeasurements(previous => {
+
+                    const knownIds = new Set(
+                        previous.map(measurement => measurement.id)
+                    );
+
+                    const newMeasurements = data.filter(
+                        measurement => !knownIds.has(measurement.id)
+                    );
+
+                    return newMeasurements.length
+                        ? [...newMeasurements, ...previous]
+                        : previous;
+                });
+
             } catch (error) {
+
                 if (active) {
                     setMeasurementError(
                         error instanceof Error
@@ -123,16 +207,25 @@ export default function ExperimentDetails() {
                 }
 
             } finally {
+
                 if (active) {
                     setMeasurementLoading(false);
+
+                    refreshTimer = setTimeout(
+                        loadMeasurements,
+                        MEASUREMENT_REFRESH_MS
+                    );
                 }
             }
         }
 
+
         void loadMeasurements();
+
 
         return () => {
             active = false;
+            clearTimeout(refreshTimer);
         };
 
     }, [experimentId]);
@@ -185,7 +278,7 @@ export default function ExperimentDetails() {
                     showsHorizontalScrollIndicator={false}
                     contentContainerStyle={experimentDetailStyles.potSelector}
                 >
-                    {experiment.pot_numbers.map(potNumber => (
+                    {potNumbers.map(potNumber => (
                         <Chip
                             key={potNumber}
                             selected={selectedPot === potNumber}
@@ -196,22 +289,22 @@ export default function ExperimentDetails() {
                     ))}
                 </ScrollView>
 
-                {selectedPot === undefined ? (
+                {measurementLoading ? (
+                    <ActivityIndicator size="large" />
+                ):
+                selectedPot === undefined ? (
 
                     <Text>Brak monitorowanych doniczek.</Text>
 
-                ) : measurementLoading ? (
-
-                    <ActivityIndicator size="large" />
-
-                ) : measurementError ? (
-
-                    <Text>{measurementError}</Text>
 
                 ) : measurements.length === 0 ? (
 
                     <Text>Brak dostępnych pomiarów.</Text>
 
+                ) : measurementError ? (
+
+                    <Text>{measurementError}</Text>
+                
                 ) : (
 
                     <ExperimentMeasurementCard
