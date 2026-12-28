@@ -109,7 +109,7 @@ export default function Experiments() {
 
                     ListHeaderComponent={
                         <Text style={globalStyles.title}>
-                            Wszystkie eksperymenty:
+                            Wszystkie moje eksperymenty:
                         </Text>
                     }
 

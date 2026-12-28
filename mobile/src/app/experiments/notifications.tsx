@@ -22,6 +22,7 @@ type Tab = "unread" | "history";
 export default function NotificationsScreen() {
     const router = useRouter();
     const [tab, setTab] = useState<Tab>("unread");
+    const [refreshing, setRefreshing] = useState(false);
 
     const {
         unread,
@@ -32,8 +33,13 @@ export default function NotificationsScreen() {
         errorHistory,
         refreshUnread,
         refreshHistory,
+        refreshAll,
         dismiss,
     } = useNotifications();
+
+    const isLoading = tab === "unread"
+        ? loading
+        : historyLoading;
 
     useFocusEffect(
         useCallback(() => {
@@ -43,6 +49,16 @@ export default function NotificationsScreen() {
     );
 
     const items = tab === "unread" ? unread : history;
+
+    async function handleRefresh() {
+        setRefreshing(true);
+
+        try {
+            await refreshAll();
+        } finally {
+            setRefreshing(false);
+        }
+    }
 
     async function dismissBySwipe(id: string) {
         try {
@@ -102,7 +118,6 @@ function renderNotification({ item }: { item: PlantNotification }) {
 
     const card = (
         <Card
-            mode="outlined"
             style={notificationStyles.card}
             onPress={() => void openNotification(item)}
         >
@@ -164,36 +179,29 @@ function renderNotification({ item }: { item: PlantNotification }) {
 
 
     return (
-        <Swipeable 
-            containerStyle={notificationStyles.swipeContainer}
-            renderRightActions={() => (
-                <View style={notificationStyles.swipeAction}>
-
-                    <Icon
-                        source="check-all"
-                        size={24}
-                        color={theme.colors.onPrimary}
-                    />
-
-                    <Text style={notificationStyles.swipeActionText}>
-                        Odrzuć
-                    </Text>
-
-                </View>
-            )}
-            rightThreshold={60}
-            overshootRight={false}
-            onSwipeableOpen={() => void dismissBySwipe(item.id)}
-        >
-            {card}
-        </Swipeable>
+        <View style={notificationStyles.swipeContainer}>
+            <Swipeable
+                renderRightActions={() => (
+                    <View style={notificationStyles.swipeAction}>
+                        <Text style={notificationStyles.swipeActionText}>
+                            Odrzuć
+                        </Text>
+                    </View>
+                )}
+                rightThreshold={60}
+                overshootRight={false}
+                onSwipeableOpen={() => void dismissBySwipe(item.id)}
+            >
+                {card}
+            </Swipeable>
+        </View>
     );
 }
 
     return (
         <View style={experimentOverviewStyles.container}>
 
-        <View style={experimentOverviewStyles.content}>
+        <View style={[experimentOverviewStyles.content, notificationStyles.content]}>
 
             <View style={experimentOverviewStyles.header}>
                 <Pressable
@@ -264,17 +272,12 @@ function renderNotification({ item }: { item: PlantNotification }) {
                 data={items}
                 keyExtractor={(item) => item.id}
                 renderItem={renderNotification}
-                refreshing={loading || historyLoading}
-                onRefresh={() => {
-                    void Promise.all([
-                        refreshUnread(),
-                        refreshHistory(),
-                    ]);
-                }}
+                refreshing={refreshing}
+                onRefresh={handleRefresh}
                 contentContainerStyle={notificationStyles.list}
                 ListEmptyComponent={
-                    loading || historyLoading
-                        ? <ActivityIndicator />
+                    refreshing || isLoading
+                        ? undefined
                         : (
                             <Text style={notificationStyles.empty}>
                                 {tab === "unread"

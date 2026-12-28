@@ -6,6 +6,13 @@ export const notificationStyles = StyleSheet.create({
         flex: 1,
         backgroundColor: theme.colors.surface,
     },
+    content: {
+        flex: 1,
+    },
+
+    scrollList: {
+        flex: 1,
+    },
     header: {
         padding: 16,
         gap: 8,
@@ -37,13 +44,14 @@ export const notificationStyles = StyleSheet.create({
         color: theme.colors.onSurface,
     },
     list: {
-        padding: 16,
         paddingBottom: 32,
         flexGrow: 1,
     },
     card: {
-        marginBottom: 12,
         backgroundColor: theme.colors.surface,
+        borderRadius: 0,
+        borderWidth: 0,
+        elevation: 0,
     },
     cardContent: {
         gap: 8,
@@ -87,13 +95,11 @@ export const notificationStyles = StyleSheet.create({
     },
     
     swipeAction: {
-        backgroundColor: theme.colors.primary,
+        backgroundColor: theme.colors.error,
         width: 90,
-        borderRadius: 12,
+        alignSelf: "stretch",
         justifyContent: "center",
         alignItems: "center",
-        marginLeft: 8,
-        gap: 4,
     },
 
     swipeActionText: {
@@ -103,8 +109,11 @@ export const notificationStyles = StyleSheet.create({
     },
 
     swipeContainer: {
-        marginBottom: 8,
+        marginBottom: 12,
         borderRadius: 12,
         overflow: "hidden",
+        borderWidth: 1,
+        borderColor: theme.colors.outline,
+        backgroundColor: theme.colors.surface,
     },
 });
