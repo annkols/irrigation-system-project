@@ -13,13 +13,7 @@ const int CAMERA_SENSOR_SET_ID = 1;
 // klatki z taką samą częstotliwością.
 const unsigned long CAMERA_UPLOAD_INTERVAL_MS = 10UL * 1000UL;
 
-// Każda kamera musi mieć inny adres IP w tej samej sieci.
-// Dostosuj wartości do swojej sieci i przed wgraniem ustaw osobny adres każdej kamery.
-IPAddress CAMERA_LOCAL_IP(192, 168, 43, 47);
-IPAddress CAMERA_GATEWAY(192, 168, 43, 1);
-IPAddress CAMERA_SUBNET(255, 255, 255, 0);
-IPAddress CAMERA_PRIMARY_DNS(8, 8, 8, 8);
-IPAddress CAMERA_SECONDARY_DNS(8, 8, 4, 4);
+// Router przydziela każdej kamerze adres IP, bramę i serwery DNS przez DHCP.
 
 // certyfikat CA
 static const char BACKEND_CA_CERT[] = R"EOF(

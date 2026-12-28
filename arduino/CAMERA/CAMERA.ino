@@ -2,14 +2,15 @@
 #include <WiFi.h>
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
+#define CAMERA_SD_BUFFER 0
+#if CAMERA_SD_BUFFER
 #include "FS.h"
 #include "SD_MMC.h"
+#endif
 #include "esp_http_server.h"
 #include "arduino_secrets.h"
 #include <time.h>
 
-// Piny płytki ESP32-CAM używanej z sensorem OV3660.
-// Model sensora jest sprawdzany po inicjalizacji; sama mapa pinów zależy od płytki.
 #define PWDN_GPIO_NUM     32
 #define RESET_GPIO_NUM    -1
 #define XCLK_GPIO_NUM      0
@@ -32,7 +33,9 @@
 httpd_handle_t camera_httpd = NULL;
 httpd_handle_t stream_httpd = NULL;
 unsigned long lastUploadAt = 0;
+#if CAMERA_SD_BUFFER
 bool sdReady = false;
+#endif
 
 static const char* STREAM_CONTENT_TYPE = "multipart/x-mixed-replace;boundary=frame";
 static const char* STREAM_BOUNDARY = "\r\n--frame\r\n";
@@ -113,20 +116,50 @@ static esp_err_t stream_handler(httpd_req_t *req) {
 }
 
 bool clockReady = false;
+bool wifiConnected = false;
+unsigned long lastWifiAttemptAt = 0;
+unsigned long lastClockAttemptAt = 0;
+const unsigned long WIFI_RETRY_MS = 30000;
+const unsigned long CLOCK_RETRY_MS = 60000;
 
-bool syncClock() {
-  configTime(0, 0, "pool.ntp.org", "time.nist.gov");
-
-  const time_t minValidTime = 1700000000;
-  unsigned long startedAt = millis();
-  time_t now = time(nullptr);
-
-  while (now < minValidTime && millis() - startedAt < 15000) {
-    delay(250);
-    now = time(nullptr);
+bool connectionReady() {
+  const unsigned long now = millis();
+  if (WiFi.status() != WL_CONNECTED) {
+    if (wifiConnected) {
+      Serial.println("Utracono Wi-Fi");
+      wifiConnected = false;
+    }
+    if (now - lastWifiAttemptAt >= WIFI_RETRY_MS) {
+      lastWifiAttemptAt = now;
+      Serial.println("Ponawiam laczenie z Wi-Fi");
+      WiFi.reconnect();
+    }
+    return false;
   }
 
-  return now >= minValidTime;
+  if (!wifiConnected) {
+    wifiConnected = true;
+    Serial.println("Wi-Fi polaczone");
+    Serial.print("IP kamery: ");
+    Serial.println(WiFi.localIP());
+    Serial.print("Brama: ");
+    Serial.println(WiFi.gatewayIP());
+    lastUploadAt = 0;
+  }
+
+  // SNTP ustawia zegar w tle. Sprawdzamy wynik bez blokowania petli.
+  if (time(nullptr) >= 1700000000) {
+    if (!clockReady) Serial.println("Zegar ustawiony - HTTPS gotowe");
+    clockReady = true;
+    return true;
+  }
+  clockReady = false;
+  if (lastClockAttemptAt == 0 || now - lastClockAttemptAt >= CLOCK_RETRY_MS) {
+    lastClockAttemptAt = now;
+    Serial.println("Ustawiam zegar - czekam na czas z internetu");
+    configTime(0, 0, "pool.ntp.org", "time.nist.gov", "time.google.com");
+  }
+  return false;
 }
 
 
@@ -178,26 +211,47 @@ void addUploadHeaders(HTTPClient &http) {
 int sendFrameBuffer(uint8_t *data, size_t length) {
   if (!clockReady) return -1;
 
-  WiFiClientSecure client;
+  // Zachowaj polaczenie HTTPS miedzy klatkami, jesli serwer na to pozwala.
+  static WiFiClientSecure client;
+  static HTTPClient http;
   client.setCACert(BACKEND_CA_CERT);
-  HTTPClient http;
 
   if (!http.begin(client, CAMERA_UPLOAD_URL)) {
     Serial.println("Nie udalo sie polaczyc z adresem backendu");
     return -1;
   }
 
+  http.setReuse(true);
   addUploadHeaders(http);
+  Serial.printf("JPEG: %u bajtow, Wi-Fi: %d dBm, wolny RAM: %u bajtow\n",
+                (unsigned)length, WiFi.RSSI(), (unsigned)ESP.getFreeHeap());
+  const unsigned long startedAt = millis();
   int statusCode = http.POST(data, length);
-
+  Serial.printf("Czas POST: %lu ms\n", millis() - startedAt);
   if (statusCode > 0) {
     Serial.println(http.getString());
+  } else {
+    Serial.print("Blad HTTP: ");
+    Serial.println(HTTPClient::errorToString(statusCode));
+    if (statusCode == HTTPC_ERROR_CONNECTION_REFUSED) {
+      // Po udanym polaczeniu ESP32 zwraca numer gniazda, a po bledzie kod ujemny.
+      char tlsError[160] = {};
+      if (client.lastError(tlsError, sizeof(tlsError)) < 0) {
+        Serial.print("Blad polaczenia TLS: ");
+        Serial.println(tlsError);
+      }
+    }
   }
 
+  if (statusCode <= 0) {
+    // Po przerwaniu wysylki kolejna klatka wymaga nowego polaczenia.
+    client.stop();
+  }
   http.end();
   return statusCode;
 }
 
+#if CAMERA_SD_BUFFER
 bool saveFrameToSd(const uint8_t *data, size_t length) {
   if (!sdReady) {
     Serial.println("Karta SD jest niedostepna - nie zapisano klatki");
@@ -276,6 +330,8 @@ void retryPendingFrames() {
   directory.close();
 }
 
+#endif
+
 void uploadFrameToBackend() {
   camera_fb_t *fb = esp_camera_fb_get();
   if (!fb) {
@@ -283,26 +339,24 @@ void uploadFrameToBackend() {
     return;
   }
 
-  int statusCode = -1;
-  if (WiFi.status() == WL_CONNECTED) {
-    statusCode = sendFrameBuffer(fb->buf, fb->len);
-  } else {
-    Serial.println("Brak Wi-Fi - zapisuje klatke na karcie SD");
-    WiFi.reconnect();
-  }
+  int statusCode = sendFrameBuffer(fb->buf, fb->len);
 
   Serial.print("Wysylanie klatki - status HTTP: ");
   Serial.println(statusCode);
 
+#if CAMERA_SD_BUFFER
   if (statusCode <= 0 || statusCode >= 500) {
     saveFrameToSd(fb->buf, fb->len);
   }
+#endif
 
   esp_camera_fb_return(fb);
 
+#if CAMERA_SD_BUFFER
   if (statusCode == HTTP_CODE_CREATED) {
     retryPendingFrames();
   }
+#endif
 }
 
 void setup() {
@@ -378,6 +432,7 @@ void setup() {
     s->set_saturation(s, -2);
   }
 
+#if CAMERA_SD_BUFFER
   sdReady = SD_MMC.begin("/sdcard", true);
   if (sdReady && SD_MMC.cardType() != CARD_NONE) {
     SD_MMC.mkdir("/pending");
@@ -388,38 +443,19 @@ void setup() {
     Serial.println("Nie wykryto karty SD - kamera bedzie dzialac bez bufora");
   }
 
-  if (!WiFi.config(CAMERA_LOCAL_IP, CAMERA_GATEWAY, CAMERA_SUBNET, CAMERA_PRIMARY_DNS, CAMERA_SECONDARY_DNS)) {
-    Serial.println("Nie udalo sie ustawic stalego IP");
-  }
+#endif
 
+  // Router przydziela adres IP, brame i serwery DNS przez DHCP.
+  WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  Serial.print("Laczenie z Wi-Fi");
-
-  while (WiFi.status() != WL_CONNECTED) {
-    delay(500);
-    Serial.print(".");
-  }
-
-  Serial.println();
-  Serial.println("Wi-Fi polaczone");
-  Serial.print("Adres strony: http://");
-  Serial.println(WiFi.localIP());
-
-  Serial.print("Adres streamu: http://");
-  Serial.print(WiFi.localIP());
-  Serial.println(":81/stream");
+  lastWifiAttemptAt = millis();
+  Serial.println("Laczenie z Wi-Fi");
 
   // startCameraServer();
-
-  clockReady = syncClock();
-  if (!clockReady) {
-    Serial.println("Nie ustawiono czasu — wysyłanie HTTPS wyłączone");
-  }
-
 }
 
 void loop() {
-  if (lastUploadAt == 0 || millis() - lastUploadAt >= CAMERA_UPLOAD_INTERVAL_MS) {
+  if (connectionReady() && (lastUploadAt == 0 || millis() - lastUploadAt >= CAMERA_UPLOAD_INTERVAL_MS)) {
     lastUploadAt = millis();
     uploadFrameToBackend();
   }

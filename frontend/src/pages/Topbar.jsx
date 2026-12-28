@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { notificationMessage } from "../notificationMessage";
 import "../App.css";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL;
@@ -330,12 +331,7 @@ export default function TopBar({ experimentName, personName }) {
                             {notifications.length === 0 ? (
                                 <span className="notifications-empty">{t("topbar.noNotifications")}</span>
                             ) : (
-                                notifications.map((notif) => {
-                                    const translatedMetric = notif.params?.metric_key 
-                                        ? t(`metrics.${notif.params.metric_key}`) 
-                                        : "";
-
-                                    return (
+                                notifications.map((notif) => (
                                         <div 
                                             key={notif.id} 
                                             className="notification-item"
@@ -345,11 +341,7 @@ export default function TopBar({ experimentName, personName }) {
                                                 <strong>{t(`notifications.${notif.type}_title`)}</strong>
                                             </p>
                                             <p className="notification-message">
-                                                {t(`notifications.${notif.type}_message`, {
-                                                    ...notif.params,
-                                                    metric_key: translatedMetric,
-                                                    name: notif.params?.name ? notif.params.name.replace(/-/g, " ") : ""
-                                                })}
+                                                {notificationMessage(notif, t)}
                                             </p>
                                             {notif.created_at && (
                                                 <span className="notification-date">
@@ -357,8 +349,7 @@ export default function TopBar({ experimentName, personName }) {
                                                 </span>
                                             )}
                                         </div>
-                                    );
-                                })
+                                ))
                             )}
                         </div>
                     )}
