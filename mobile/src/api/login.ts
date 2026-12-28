@@ -29,6 +29,16 @@ export async function login(email: string, password: string) {
         throw new ApiError(data?.detail || "Login failed", response.status);
     }
 
+    if (
+        typeof data?.access !== "string" ||
+        typeof data?.refresh !== "string"
+    ) {
+        throw new ApiError(
+            "Nieprawidłowa odpowiedź serwera.",
+            response.status
+        );
+    }
+
     await saveTokens(data.access, data.refresh);
 
     return data as LoginResponse;

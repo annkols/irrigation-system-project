@@ -1,9 +1,9 @@
 
-import { useEffect, useState } from "react";
-import { useRouter } from "expo-router";
+import { useCallback, useState } from "react";
+import { useRouter, useFocusEffect } from "expo-router";
 import { ActivityIndicator, FlatList, Text, View } from "react-native";
 
-import { getOwnedExperiments } from "@/api/experiments";
+import { getOwnedExperiments, getCollaboratedExperiments } from "@/api/experiments";
 import { getLatestMeasurement } from "@/api/measurements";
 
 import type { Experiment } from "@/types/experiments";
@@ -24,64 +24,71 @@ export default function Experiments() {
     const [error, setError] = useState("");
     const [lastMeasurements, setLastMeasurements] =useState<Record<number, string | null>>({}); // wykorzystujemy id eksperymentu jako klucz
     
-    useEffect(() => {
+    useFocusEffect(
+        useCallback(() => {
+            let active = true;
 
-        let active = true;
+            async function loadExperiments() {
+                setLoading(true);
+                setError("");
+                try {
+                    // zmiana - teraz chcemy załadować wszystkie eksperymenty, również te w których jesteśmy tylko współpracownikiem
+                    const [owned, collaborated] = await Promise.all([
+                        getOwnedExperiments(),
+                        getCollaboratedExperiments(),
+                    ]);
 
-        async function loadExperiments() {
+                    const experimentData = [...owned, ...collaborated];
+                    
+                    const latestMeasurements = await Promise.allSettled(
 
-            try {
-                const experimentData = await getOwnedExperiments();
-                
-                const latestMeasurements = await Promise.allSettled(
+                        experimentData.map(async experiment => {
+                            const measurement = await getLatestMeasurement(experiment.id);
 
-                    experimentData.map(async experiment => {
-                        const measurement = await getLatestMeasurement(experiment.id);
-
-                        return {
-                            experimentId: experiment.id,
-                            createdAt: measurement?.created_at ?? null,
-                        };
-                    })
-                );
-
-                const measurementData: Record<number, string | null> = {};
-
-                latestMeasurements.forEach(result => {
-                    if (result.status === "fulfilled") {
-                        measurementData[result.value.experimentId] =
-                            result.value.createdAt;
-                    }
-                });
-
-                if (active) {
-                    setExperiments(experimentData);
-                    setLastMeasurements(measurementData)
-                }
-
-            } catch (error) {
-                if (active) {
-                    setError(
-                        error instanceof Error ? error.message: "Nie udało się pobrać eksperymentów."
+                            return {
+                                experimentId: experiment.id,
+                                createdAt: measurement?.created_at ?? null,
+                            };
+                        })
                     );
-                }
 
-            } finally {
-                if (active) {
-                    setLoading(false);
+                    const measurementData: Record<number, string | null> = {};
+
+                    latestMeasurements.forEach(result => {
+                        if (result.status === "fulfilled") {
+                            measurementData[result.value.experimentId] =
+                                result.value.createdAt;
+                        }
+                    });
+
+                    if (active) {
+                        setExperiments(experimentData);
+                        setLastMeasurements(measurementData)
+                    }
+
+                } catch (error) {
+                    if (active) {
+                        setError(
+                            error instanceof Error ? error.message: "Nie udało się pobrać eksperymentów."
+                        );
+                    }
+
+                } finally {
+                    if (active) {
+                        setLoading(false);
+                    }
                 }
             }
-        }
 
-        loadExperiments();
-
+            loadExperiments();
 
 
-        return () => {
-            active = false;
-        };
 
-    }, []);
+            return () => {
+                active = false;
+            };
+
+    }, []));
 
     function openExperiment(id: number) {
 

@@ -14,7 +14,7 @@ import ExperimentOverviewCard from "@/components/experiment_overview_card";
 
 import { calculateExperimentProgress } from "@/utils/experiment";
 
-import { toMeasurementItems } from "@/utils/measurements";
+import { toMeasurementItems, keepLatestMeasurements } from "@/utils/measurements";
 
 import { experimentDetailStyles } from "@/styles/experiment-detail"
 
@@ -192,7 +192,7 @@ export default function ExperimentDetails() {
                     );
 
                     return newMeasurements.length
-                        ? [...newMeasurements, ...previous]
+                        ? keepLatestMeasurements([...newMeasurements, ...previous])
                         : previous;
                 });
 

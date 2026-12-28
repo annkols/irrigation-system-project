@@ -91,11 +91,12 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
             )
         );
         await refreshHistory()
-    }, []);
+    }, [refreshHistory]);
 
     useEffect(() => {
         if (!isAuthenticated) {
             setUnread([]);
+            setHistory([]);
             setErrorUnread(null);
             setErrorHistory(null);
             setLoading(false);

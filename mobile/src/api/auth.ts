@@ -76,3 +76,34 @@ export async function saveTokens(access: string, refresh?: string): Promise<void
         await SecureStore.setItemAsync('refresh_token', refresh);
     }
 }
+
+export async function logout() {
+
+    const access = await refreshAccessToken();
+
+    const refresh = await SecureStore.getItemAsync(
+        "refresh_token"
+    );
+
+    if (!refresh) {
+        return;
+    }
+
+    const response = await fetch(
+        `${getApiUrl()}/auth/logout/`,
+        {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${access}`,
+            },
+            body: JSON.stringify({ refresh }),
+        }
+    );
+
+    if (!response.ok) {
+        throw new Error(
+            `Logout failed: ${response.status}`
+        );
+    }
+}

@@ -46,7 +46,7 @@ export async function apiRequest(endpoint: string, options: RequestInit = {}): P
     }
 
     if (!response.ok) {
-        throw new Error(`Request failed: ${response.status}`);
+        throw new ApiError(`Request failed: ${response.status}`, response.status);
     }
 
     return response;

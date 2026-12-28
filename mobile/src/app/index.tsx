@@ -5,6 +5,8 @@ import { Button } from "react-native-paper";
 
 import { useRouter } from "expo-router";
 
+import { ApiError } from "@/api/access";
+
 import { useAuth } from "@/context/auth_context";
 
 import { loginScreenStyles } from "@/styles/login-screen";
@@ -40,16 +42,56 @@ export default function Index() {
         setLoading(true);
         
         try {
-            await signIn(email.trim(), password);
+            await signIn(normalizedEmail, password);
         } catch (error) {
-    console.error("Login failed:", error);
 
-    setError(
-        error instanceof Error
-            ? error.message
-            : "Nie udało się zalogować."
-    );
-} finally {
+        if (error instanceof ApiError) {
+
+            if (error.status === 0) {
+                setError(
+                    "Nie udało się połączyć z serwerem."
+                );
+
+            } else if (error.status >= 500) {
+                setError(
+                    "Wystąpił błąd serwera. Spróbuj ponownie później."
+                );
+
+            } else if (error.status === 429) {
+                setError(
+                    "Zbyt wiele prób logowania. Spróbuj ponownie później."
+                );
+
+            } else if (
+                error.message ===
+                "Account is waiting for administrator approval."
+            ) {
+                setError(
+                    "Konto oczekuje na aktywację przez administratora."
+                );
+
+            } else if (
+                error.status === 401 ||
+                error.message === "Invalid email or password."
+            ) {
+                setError(
+                    "Nieprawidłowy adres e-mail lub hasło."
+                );
+
+            } else if (error.status === 400) {
+                setError(
+                    "Sprawdź poprawność wprowadzonych danych."
+                );
+
+            } else {
+                setError("Nie udało się zalogować.");
+            }
+
+            } else {
+                setError("Nie udało się zalogować.");
+            }
+
+        } finally {
             setLoading(false);
         }
     }
