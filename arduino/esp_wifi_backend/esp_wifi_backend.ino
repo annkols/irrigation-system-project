@@ -8,18 +8,14 @@
 #include <sys/time.h>
 
 unsigned long lastCommandCheckAt = 0, lastConfigCheckAt = 0;
-const unsigned long commandCheckIntervalMs = 500, configCheckIntervalMs = 30000;
+const unsigned long commandCheckIntervalMs = 1000, configCheckIntervalMs = 30000;
 const unsigned long MAX_START_AGE_MS = 5000;
-const unsigned long MAX_CONTROL_RESPONSE_MS = 2000;
+const unsigned long MAX_CONTROL_RESPONSE_MS = 4000;
 const unsigned long MAX_ACTIVE_FEEDBACK_MS = 11000;
-const unsigned long START_FEEDBACK_MS = 500;
 int activePumpPot = 0;
 unsigned long activePumpSince = 0;
-bool awaitingPumpStart = false;
 byte nextCommandChannel = 0;
 bool checkActiveFirst = true;
-String pendingMeasurements[POT_CHANNEL_COUNT];
-byte pendingCount = 0;
 int assignedExperimentId = 0, assignedStationNumber = 0;
 int assignedPotNumbers[POT_CHANNEL_COUNT] = {};
 int lastForwardedCommandIds[POT_CHANNEL_COUNT] = {};
@@ -34,7 +30,7 @@ bool droppingLongLine = false;
 bool clockReady = false;
 bool wifiConnected = false;
 unsigned long lastWifiAttemptAt = 0, lastClockAttemptAt = 0;
-const unsigned long WIFI_RETRY_MS = 30000, CLOCK_RETRY_MS = 30000;
+const unsigned long WIFI_RETRY_MS = 10000, CLOCK_RETRY_MS = 30000;
 // Granice waznosci certyfikatu GTS Root R4. Zegar ESP pracuje w UTC.
 const time_t MIN_VALID_TIME = 1700000000;
 const time_t MAX_VALID_TIME = 2097705600; // 22.06.2036 00:00 UTC
@@ -72,37 +68,22 @@ void setup() {
 }
 
 void loop() {
-  readSerialPayload();
   if (!connectionReady()) {
     delay(50);
     return;
   }
-  // Po restarcie Mega komunikat PUMP_IDLE moze nie dotrzec.
-  const unsigned long feedbackLimit = awaitingPumpStart ? START_FEEDBACK_MS : MAX_ACTIVE_FEEDBACK_MS;
-  if (activePumpPot && millis() - activePumpSince >= feedbackLimit) activePumpPot = 0;
+  if (activePumpPot && millis() - activePumpSince >= MAX_ACTIVE_FEEDBACK_MS) activePumpPot = 0;
+  readSerialPayload();
+  const unsigned long configInterval = configRetry ? CONFIG_RETRY_MS : configCheckIntervalMs;
+  if (!activePumpPot && (lastConfigCheckAt == 0 || millis() - lastConfigCheckAt >= configInterval)) {
+    lastConfigCheckAt = millis();
+    configRetry = true;
+    fetchSensorConfigs();
+  }
   if (assignmentReady && (lastCommandCheckAt == 0 ||
       millis() - lastCommandCheckAt >= commandCheckIntervalMs)) {
     lastCommandCheckAt = millis();
     fetchPumpCommands();
-    readSerialPayload();
-    if (lastCommandCheckAt == 0) return;
-  }
-  // Nie blokuj sprawdzania STOP wysylaniem pomiarow lub pobieraniem konfiguracji.
-  if (activePumpPot) {
-    delay(1);
-    return;
-  }
-  const unsigned long configInterval = configRetry ? CONFIG_RETRY_MS : configCheckIntervalMs;
-  if (lastConfigCheckAt == 0 || millis() - lastConfigCheckAt >= configInterval) {
-    lastConfigCheckAt = millis();
-    configRetry = true;
-    fetchSensorConfigs();
-    if (assignmentReady && lastCommandCheckAt == 0) return;
-  }
-  if (pendingCount) {
-    sendToBackend(pendingMeasurements[0]);
-    for (byte i = 1; i < pendingCount; i++) pendingMeasurements[i - 1] = pendingMeasurements[i];
-    pendingMeasurements[--pendingCount] = "";
   }
   delay(1);
 }
@@ -116,6 +97,8 @@ bool connectionReady() {
     }
     if (now - lastWifiAttemptAt >= WIFI_RETRY_MS) {
       lastWifiAttemptAt = now;
+      Serial.print("Brak polaczenia WiFi, ponawiam. Status: ");
+      Serial.println(WiFi.status());
       WiFi.reconnect();
     }
     return false;
@@ -147,7 +130,7 @@ bool connectionReady() {
     clockRequested = true;
     lastClockAttemptAt = now;
     Serial.println("Czekam na czas NTP - ponowie za 30 s");
-    configTime(0, 0, "tempus1.gum.gov.pl", "time.google.com", "pool.ntp.org");
+    configTime(0, 0, "pool.ntp.org", "time.nist.gov", "time.google.com");
   }
   return false;
 }
@@ -163,9 +146,12 @@ void readSerialPayload() {
         serialBuf[serialLen] = '\0';
         String payload(serialBuf);
         payload.trim();
-        if (payload.startsWith("PUMP_ACTIVE:")) {
+        if (payload == "CONFIG_REQUEST") {
+          activePumpPot = 0;
+          lastConfigCheckAt = 0;
+          lastCommandCheckAt = 0;
+        } else if (payload.startsWith("PUMP_ACTIVE:")) {
           activePumpPot = payload.substring(12).toInt();
-          awaitingPumpStart = false;
           activePumpSince = millis();
           checkActiveFirst = true;
           lastCommandCheckAt = 0;
@@ -173,11 +159,9 @@ void readSerialPayload() {
           activePumpPot = 0;
           lastCommandCheckAt = 0;
         } else if (payload.startsWith("{")) {
-          if (pendingCount < POT_CHANNEL_COUNT) {
-            pendingMeasurements[pendingCount++] = payload;
-          } else {
-            Serial.println("Pelna kolejka pomiarow");
-          }
+          serialLen = 0;
+          sendToBackend(payload);
+          return;
         }
       }
       serialLen = 0;
@@ -206,8 +190,11 @@ void sendToBackend(String payload) {
   if (!clockReady || !ensureWifi()) return;
   BearSSL::WiFiClientSecure client;
   client.setTrustAnchors(&backendTrustAnchor);
-  HTTPClient http; 
-  http.begin(client, MEASUREMENTS_API_URL); 
+  HTTPClient http;
+  if (!http.begin(client, MEASUREMENTS_API_URL)) {
+    Serial.println("Nie udalo sie rozpoczac wysylki pomiaru");
+    return;
+  }
   http.addHeader("Content-Type", "application/json");
   http.addHeader("X-Pump-Device-Key", PUMP_DEVICE_API_KEY);
   int status = http.POST(payload);
@@ -222,7 +209,8 @@ void fetchSensorConfigs() {
   if (!clockReady || !ensureWifi()) return;
   int experiment = 0, station = 0;
   int pots[POT_CHANNEL_COUNT] = {};
-  String frequencyResponse = "";
+  JsonDocument configDoc;
+  bool incomplete = false;
 
   BearSSL::WiFiClientSecure client;
   client.setTrustAnchors(&backendTrustAnchor);
@@ -256,8 +244,9 @@ void fetchSensorConfigs() {
     }
 
     if (!http.begin(client, url)) {
-      http.end();
-      return;
+      Serial.println("Nie udalo sie rozpoczac pobierania konfiguracji");
+      incomplete = true;
+      continue;
     }
 
     http.addHeader("X-Pump-Device-Key", PUMP_DEVICE_API_KEY);
@@ -270,8 +259,7 @@ void fetchSensorConfigs() {
       if (error) {
         Serial.print(F("Błąd parsowania konfiguracji JSON: "));
         Serial.println(error.c_str());
-        http.end();
-        return;
+        incomplete = true;
       } else {
         int currentExperiment = doc["experiment_id"] | 0;
         int currentStation = doc["sensor_set_id"] | 0;
@@ -284,23 +272,30 @@ void fetchSensorConfigs() {
           station = currentStation;
           pots[channel] = currentPot;
 
-          if (frequencyResponse.length() == 0) {
-            frequencyResponse = response;
-          }
+          if (configDoc.isNull()) configDoc = std::move(doc);
         } else {
+          Serial.println("Niezgodna konfiguracja doniczek");
           http.end();
           return;
         }
       }
-    } else if (status != 404) {
-      Serial.print("Blad konfiguracji HTTP: "); Serial.println(status);
-      http.end();
-      return;
+    } else {
+      Serial.print("Konfiguracja kanalu "); Serial.print(channel + 1);
+      Serial.print(" HTTP: "); Serial.println(status);
+      if (status == 401 || status == 403) {
+        http.end();
+        clearAssignment();
+        return;
+      }
+      if (status != 404) incomplete = true;
     }
     http.end();
   }
 
-  configRetry = false;
+  // Przy chwilowym bledzie zachowaj poprzednie przypisania. Przy pierwszym
+  // uruchomieniu obsluz zweryfikowane kanaly, reszta czeka na ponowienie.
+  configRetry = incomplete;
+  if (incomplete && (assignmentReady || experiment == 0)) return;
   if (experiment == 0 || station == 0) { clearAssignment(); return; }
   assignedExperimentId = experiment; assignedStationNumber = station;
   assignmentReady = false;
@@ -311,21 +306,6 @@ void fetchSensorConfigs() {
     }
     assignedPotNumbers[i] = pots[i];
     assignmentReady = assignmentReady || pots[i] > 0;
-  }
-
-  if (frequencyResponse.length() == 0) {
-    clearAssignment();
-    return;
-  }
-
-  JsonDocument configDoc;
-  DeserializationError configError = deserializeJson(configDoc, frequencyResponse);
-
-  if (configError) {
-    Serial.print(F("Błąd parsowania zapisanej konfiguracji: "));
-    Serial.println(configError.c_str());
-    clearAssignment();
-    return;
   }
 
   String config = buildConfig(configDoc);
@@ -389,8 +369,6 @@ void fetchPumpCommands() {
 
   BearSSL::WiFiClientSecure client;
   client.setTrustAnchors(&backendTrustAnchor);
-  static BearSSL::Session session;
-  client.setSession(&session);
 
   HTTPClient http;
   String url;
@@ -445,12 +423,6 @@ void fetchPumpCommands() {
                 forwarded = "PUMP_OFF:" + String(assignedPotNumbers[channel]);
               }
               Serial.println(forwarded);
-              if (!activePumpPot && forwarded.startsWith("PUMP_ON")) {
-                activePumpPot = assignedPotNumbers[channel];
-                awaitingPumpStart = true;
-                activePumpSince = millis();
-                checkActiveFirst = true;
-              }
               lastForwardedCommandIds[channel] = id;
             }
             if (freshResponse) {

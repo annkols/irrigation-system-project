@@ -112,7 +112,7 @@ void setup() {
   for (byte i = 0; i < CHANNEL_COUNT; i++) {
     digitalWrite(VALVE_RELAY_PINS[i], RELAY_OFF);
     pinMode(VALVE_RELAY_PINS[i], OUTPUT);
-    channels[i] = {0, 0, 0, false, false, false, false, MODE_AUTO, 0, 0};
+    channels[i] = {0, 0, 0, false, false, false, false, MODE_AUTO, 0, 0, 0};
     soilTemperatureSensors[i]->begin();
     soilTemperatureSensors[i]->setWaitForConversion(false);
     Serial.print("DS18B20 na D"); Serial.print(SOIL_TEMPERATURE_PINS[i]);
@@ -120,11 +120,13 @@ void setup() {
     Serial.println(" czujnik(ow)");
   }
   Wire.begin(); // Mega: SDA=D20 i SCL=D21; oba komplety gniazd I2C sa wspolne.
+  Wire.setWireTimeout(25000, true);
   hasLightSensor = lightMeter.begin(BH1750::CONTINUOUS_HIGH_RES_MODE, BH1750_ADDRESS);
   hasAirSensor = bme.begin(BME280_I2C_ADDRESS);
   Serial.println("Sterownik trzech doniczek uruchomiony");
   Serial.println(hasLightSensor ? "BH1750: OK" : "BH1750: BRAK ODPOWIEDZI");
   Serial.println(hasAirSensor ? "BME280: OK" : "BME280: BRAK ODPOWIEDZI");
+  EspSerial.println("CONFIG_REQUEST");
 }
 
 void loop() {
@@ -556,7 +558,7 @@ void setInterval(String command, String key, unsigned long &interval) {
 }
 
 void nullable(float value, bool valid) {
-  if (valid && !isnan(value)) EspSerial.print(value, 2); else EspSerial.print("null");
+  if (valid && isfinite(value)) EspSerial.print(value, 2); else EspSerial.print("null");
 }
 
 void queueMeasurement(byte channel, bool moistureUpdated, bool temperatureUpdated, bool lightUpdated,
@@ -598,10 +600,10 @@ void sendMeasurement(byte channel, bool moistureUpdated, bool temperatureUpdated
   EspSerial.print(",\"pot_number\":"); EspSerial.print(state.potNumber);
   EspSerial.print(",\"moisture_percent\":"); nullable(state.moisture, moistureUpdated && state.moistureValid);
   EspSerial.print(",\"air_temperature\":"); nullable(airTemperature, airTemperatureUpdated && hasAirSensor);
-  EspSerial.print(",\"air_humidity\":"); nullable(airHumidity, airHumidityUpdated && hasAirSensor);
-  EspSerial.print(",\"pressure_hpa\":"); nullable(pressureHpa, pressureUpdated && hasAirSensor);
+  EspSerial.print(",\"air_humidity\":"); nullable(airHumidity, airHumidityUpdated && hasAirSensor && airHumidity >= 0 && airHumidity <= 100);
+  EspSerial.print(",\"pressure_hpa\":"); nullable(pressureHpa, pressureUpdated && hasAirSensor && pressureHpa > 0);
   EspSerial.print(",\"soil_temperature\":"); nullable(state.soilTemperature, temperatureUpdated && state.temperatureValid);
-  EspSerial.print(",\"light_lux\":"); nullable(lightLux, lightUpdated && hasLightSensor);
+  EspSerial.print(",\"light_lux\":"); nullable(lightLux, lightUpdated && hasLightSensor && lightLux >= 0);
   EspSerial.print(",\"pump_on\":"); EspSerial.print(activeChannel == channel ? "true" : "false");
   EspSerial.println("}");
 }
