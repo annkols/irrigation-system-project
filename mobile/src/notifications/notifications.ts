@@ -1,7 +1,10 @@
 import * as Notifications from "expo-notifications";
+import { AndroidImportance } from "expo-notifications"
 import * as Device from "expo-device";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
+
+export const TOKEN_KEY = "registered_expo_push_token";
 
 Notifications.setNotificationHandler({
     handleNotification: async () => ({
@@ -20,13 +23,12 @@ export async function registerForPushNotifications() {
     if (Platform.OS === "android") {
         await Notifications.setNotificationChannelAsync("alerts", {
             name: "Plantstalker Alerts",
-            importance: Notifications.AndroidImportance.HIGH,
+            importance: AndroidImportance.HIGH,
             sound: "default",
         });
     }
 
     if (!Device.isDevice) {
-        console.log("Push notifications require a supported device");
         return null;
     }
 
@@ -43,7 +45,6 @@ export async function registerForPushNotifications() {
     }
 
     if (finalStatus !== "granted") {
-        console.log("Notification permission denied");
         return null;
     }
 
@@ -52,7 +53,6 @@ export async function registerForPushNotifications() {
         Constants.easConfig?.projectId;
 
     if (!projectId) {
-        console.log("EAS project ID not configured");
         return null;
     }
 
@@ -60,7 +60,6 @@ export async function registerForPushNotifications() {
         projectId,
     });
 
-    console.log("Expo push token:", token.data);
 
     return token.data;
 }

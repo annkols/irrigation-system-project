@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "883433446508",
+    "project_id": "plantstalker-mobile",
+    "storage_bucket": "plantstalker-mobile.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:883433446508:android:2f5990aeecc2602fe24c49",
+        "android_client_info": {
+          "package_name": "pl.plantstalker.mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDnTMoUDH8KqrDZVME9JV89j9595IUjvbU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

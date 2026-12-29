@@ -1,15 +1,20 @@
 
 import { useState } from "react";
-import { View, Text, TextInput, Pressable, KeyboardAvoidingView, Platform, ScrollView, Image } from "react-native";
-import { Button } from "react-native-paper";
+import { View, Text, Pressable, KeyboardAvoidingView, Platform, ScrollView, Image } from "react-native";
+import { Button, TextInput} from "react-native-paper";
 
 import { useRouter } from "expo-router";
 
+import { ApiError } from "@/api/access";
+
 import { useAuth } from "@/context/auth_context";
+
 
 import { loginScreenStyles } from "@/styles/login-screen";
 import { theme } from "@/styles/theme";
 import { globalStyles } from "@/styles/global-styles";
+
+import PasswordResetDialog from "@/components/password_reset_popup";
 
 const logoSource = require("../../assets/images/logo-color.png");
 const nameSource = require("../../assets/images/name-color.png");
@@ -23,8 +28,8 @@ export default function Index() {
     const [password, setPassword] = useState("");
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
-
-
+    const [passwordResetVisible, setPasswordResetVisible] =useState(false);
+    
     async function handleLogin() {
         if (loading) return;
 
@@ -40,16 +45,56 @@ export default function Index() {
         setLoading(true);
         
         try {
-            await signIn(email.trim(), password);
+            await signIn(normalizedEmail, password);
         } catch (error) {
-    console.error("Login failed:", error);
 
-    setError(
-        error instanceof Error
-            ? error.message
-            : "Nie udało się zalogować."
-    );
-} finally {
+        if (error instanceof ApiError) {
+
+            if (error.status === 0) {
+                setError(
+                    "Nie udało się połączyć z serwerem."
+                );
+
+            } else if (error.status >= 500) {
+                setError(
+                    "Wystąpił błąd serwera. Spróbuj ponownie później."
+                );
+
+            } else if (error.status === 429) {
+                setError(
+                    "Zbyt wiele prób logowania. Spróbuj ponownie później."
+                );
+
+            } else if (
+                error.message ===
+                "Account is waiting for administrator approval."
+            ) {
+                setError(
+                    "Konto oczekuje na aktywację przez administratora."
+                );
+
+            } else if (
+                error.status === 401 ||
+                error.message === "Invalid email or password."
+            ) {
+                setError(
+                    "Nieprawidłowy adres e-mail lub hasło."
+                );
+
+            } else if (error.status === 400) {
+                setError(
+                    "Sprawdź poprawność wprowadzonych danych."
+                );
+
+            } else {
+                setError("Nie udało się zalogować.");
+            }
+
+            } else {
+                setError("Nie udało się zalogować.");
+            }
+
+        } finally {
             setLoading(false);
         }
     }
@@ -87,24 +132,30 @@ export default function Index() {
                         </Text>
                     <View style={loginScreenStyles.input}>
                         <TextInput
-                            placeholder="Email"
+                            mode="outlined"
+                            label="Email"
                             value={email}
                             onChangeText={setEmail}
                             editable={!loading}
                             autoCapitalize="none"
                             keyboardType="email-address"
                             autoComplete="email"
-                            style={[loginScreenStyles.inputField, error ? loginScreenStyles.inputFieldError : null]}
+                            style={loginScreenStyles.inputField}
+                            error={Boolean(error)}
+                            textColor={theme.colors.onSurface}
                         />
 
                         <TextInput
-                            placeholder="Hasło"
+                            mode="outlined"
+                            label="Hasło"
                             value={password}
                             onChangeText={setPassword}
                             editable={!loading}
+                            autoCapitalize="none"
                             secureTextEntry
                             autoComplete="current-password"
-                            style={[loginScreenStyles.inputField, error ? loginScreenStyles.inputFieldError : null]}
+                            style={loginScreenStyles.inputField}
+                            textColor={theme.colors.onSurface}
                             onSubmitEditing={() => void handleLogin()}
                         />
                     </View>
@@ -116,7 +167,15 @@ export default function Index() {
                             </Text>
                         </View>
                     ) : null}
-                    <Text style={globalStyles.secondaryText}>Nie pamiętasz hasła?</Text>
+                    <Pressable
+                        onPress={() => setPasswordResetVisible(true)}
+                        disabled={loading}
+                        accessibilityRole="button"
+                    >
+                        <Text style={globalStyles.secondaryText}>
+                            Nie pamiętasz hasła?
+                        </Text>
+                    </Pressable>
 
                     <View style={loginScreenStyles.buttonView}>
                         <Button
@@ -136,6 +195,14 @@ export default function Index() {
                     <Text style={[globalStyles.tertiaryText, globalStyles.centerText]} >© Katedra Agronomii · Uniwersytet Przyrodniczy w Poznaniu</Text>
                 </View>
             </ScrollView>
+
+
+            {passwordResetVisible && (
+                <PasswordResetDialog
+                    initialEmail={email}
+                    onClose={() => setPasswordResetVisible(false)}
+                />
+            )}
         </KeyboardAvoidingView>
     );
 }

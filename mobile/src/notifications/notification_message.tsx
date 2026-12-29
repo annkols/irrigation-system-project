@@ -34,7 +34,7 @@ export function notificationText(n: PlantNotification): {
         case "sensor_error":
             return {
                 title: "Błąd odczytów",
-                message: `Wstrzymano przesył danych z czujników w doświadczeniu "${name}" dla doniczki ${pot}.`,
+                message: `Wstrzymano przesył danych z czujników w doświadczeniu "${name}".`,
             };
 
         case "experiment_ending_soon":

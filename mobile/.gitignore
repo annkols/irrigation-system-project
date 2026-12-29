@@ -41,3 +41,12 @@ example
 # generated native folders
 /ios
 /android
+
+# Firebase private service account keys
+*-firebase-adminsdk-*.json
+
+# Android signing credentials
+*.jks
+*.keystore
+*.p12
+credentials.json

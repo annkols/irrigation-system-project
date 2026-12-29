@@ -19,13 +19,18 @@ export async function getLatestMeasurement(experimentId: number, potNumber?: num
 }
 
 export async function getMeasurements(
-    experimentId: number
+    experimentId: number,
+    markId?: number,
 ): Promise<Measurement[]> {
 
     const params = new URLSearchParams({
         experiment_id: String(experimentId),
         limit: "5000",
     });
+
+    if (markId !== undefined && markId > 0) {
+        params.set("after_id", String(markId));
+    }
 
     return apiGet<Measurement[]>(
         `/measurements/?${params.toString()}`

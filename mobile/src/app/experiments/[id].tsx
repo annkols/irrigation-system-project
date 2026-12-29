@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { ActivityIndicator, ScrollView, Text, View, Pressable } from "react-native";
+import { useEffect, useState, useMemo } from "react";
+import { useLocalSearchParams } from "expo-router";
+import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 import { Chip } from "react-native-paper";
 
 import { getExperiment } from "@/api/experiments";
@@ -14,9 +14,11 @@ import ExperimentOverviewCard from "@/components/experiment_overview_card";
 
 import { calculateExperimentProgress } from "@/utils/experiment";
 
-import { toMeasurementItems } from "@/utils/measurements";
+import { toMeasurementItems, keepLatestMeasurements } from "@/utils/measurements";
 
 import { experimentDetailStyles } from "@/styles/experiment-detail"
+
+const MEASUREMENT_REFRESH_MS = 10000;
 
 export default function ExperimentDetails() {
 
@@ -31,9 +33,8 @@ export default function ExperimentDetails() {
     const [measurementError, setMeasurementError] = useState("");
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
-    const [selectedPot, setSelectedPot] = useState<number | undefined>(undefined);
+    const [preferredPot, setSelectedPot] = useState<number | undefined>(undefined);
 
-    const router= useRouter()
 
     useEffect(() => {
 
@@ -43,7 +44,9 @@ export default function ExperimentDetails() {
 
             setLoading(true);
             setError("");
+            setExperiment(null);
             setMeasurements([]);
+            setSelectedPot(undefined)
 
             try {
                 if (!id || !/^\d+$/.test(id)) {
@@ -61,6 +64,9 @@ export default function ExperimentDetails() {
                     : experimentData.pot_numbers[0];
 
                 if (active) {
+                    setMeasurements([]);
+                    setMeasurementLoading(true);
+                    setMeasurementError("");
                     setExperiment(experimentData);
                     setSelectedPot(initialPot);
                 }
@@ -91,29 +97,87 @@ export default function ExperimentDetails() {
 
     const experimentId = experiment?.id;
 
+    const potNumbers = useMemo(() => {
+
+        const planned = experiment?.pot_numbers ?? [];
+
+        const measured = measurements
+            .filter(measurement =>
+                measurement.experiment_id === experiment?.id
+            )
+            .map(measurement => measurement.pot_number);
+
+        const available = planned.length > 0
+            ? planned
+            : measured;
+
+        return [...new Set(available)]
+            .sort((a, b) => a - b);
+
+    }, [experiment, measurements]);
+
+
+    const selectedPot =
+        preferredPot !== undefined &&
+        potNumbers.includes(preferredPot)
+            ? preferredPot
+            : potNumbers.includes(Number(pot))
+                ? Number(pot)
+                : potNumbers[0];
+
     useEffect(() => {
 
         if (experimentId === undefined) {
             return;
         }
 
+        const currentExperimentId = experimentId;
+
         let active = true;
+        let latestMeasurementId: number | undefined;
+        let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 
         async function loadMeasurements() {
 
-            setMeasurementLoading(true);
-            setMeasurementError("");
-
             try {
-                const measurementData = await getMeasurements(
-                    experimentId!
+
+                const data = await getMeasurements(
+                    currentExperimentId,
+                    latestMeasurementId
                 );
 
-                if (active) {
-                    setMeasurements(measurementData);
+                if (!active) {
+                    return;
                 }
 
+                setMeasurementError("");
+
+                if (data.length === 0) {
+                    return;
+                }
+
+                latestMeasurementId = Math.max(
+                    latestMeasurementId ?? 0,
+                    ...data.map(measurement => measurement.id)
+                );
+
+                setMeasurements(previous => {
+
+                    const knownIds = new Set(
+                        previous.map(measurement => measurement.id)
+                    );
+
+                    const newMeasurements = data.filter(
+                        measurement => !knownIds.has(measurement.id)
+                    );
+
+                    return newMeasurements.length
+                        ? keepLatestMeasurements([...newMeasurements, ...previous])
+                        : previous;
+                });
+
             } catch (error) {
+
                 if (active) {
                     setMeasurementError(
                         error instanceof Error
@@ -123,16 +187,25 @@ export default function ExperimentDetails() {
                 }
 
             } finally {
+
                 if (active) {
                     setMeasurementLoading(false);
+
+                    refreshTimer = setTimeout(
+                        loadMeasurements,
+                        MEASUREMENT_REFRESH_MS
+                    );
                 }
             }
         }
 
+
         void loadMeasurements();
+
 
         return () => {
             active = false;
+            clearTimeout(refreshTimer);
         };
 
     }, [experimentId]);
@@ -185,7 +258,7 @@ export default function ExperimentDetails() {
                     showsHorizontalScrollIndicator={false}
                     contentContainerStyle={experimentDetailStyles.potSelector}
                 >
-                    {experiment.pot_numbers.map(potNumber => (
+                    {potNumbers.map(potNumber => (
                         <Chip
                             key={potNumber}
                             selected={selectedPot === potNumber}
@@ -196,22 +269,22 @@ export default function ExperimentDetails() {
                     ))}
                 </ScrollView>
 
-                {selectedPot === undefined ? (
+                {measurementLoading ? (
+                    <ActivityIndicator size="large" />
+                ):
+                selectedPot === undefined ? (
 
                     <Text>Brak monitorowanych doniczek.</Text>
 
-                ) : measurementLoading ? (
-
-                    <ActivityIndicator size="large" />
-
-                ) : measurementError ? (
-
-                    <Text>{measurementError}</Text>
 
                 ) : measurements.length === 0 ? (
 
                     <Text>Brak dostępnych pomiarów.</Text>
 
+                ) : measurementError ? (
+
+                    <Text>{measurementError}</Text>
+                
                 ) : (
 
                     <ExperimentMeasurementCard

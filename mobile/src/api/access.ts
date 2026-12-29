@@ -4,6 +4,8 @@ import { getApiUrl } from "./config";
 
 import { expireSession, refreshAccessToken } from "./auth";
 
+import { requestTimeout } from "./request_timer";
+
 export async function apiRequest(endpoint: string, options: RequestInit = {}): Promise<Response> {
 
     const token = await SecureStore.getItemAsync("access_token");
@@ -18,10 +20,16 @@ export async function apiRequest(endpoint: string, options: RequestInit = {}): P
 
         headers.set("Authorization", `Bearer ${accessToken}`);
 
-        return fetch(`${getApiUrl()}${endpoint}`, {
-            ...options,
-            headers,
-        });
+        try {
+            return await requestTimeout(`${getApiUrl()}${endpoint}`, {
+                ...options,
+                headers,
+            });
+        }
+        catch {
+            throw new ApiError("Nie udało połączyć się z serwerem", 500)
+
+        }
     }
 
     let response = await sendRequest(token);
@@ -46,7 +54,7 @@ export async function apiRequest(endpoint: string, options: RequestInit = {}): P
     }
 
     if (!response.ok) {
-        throw new Error(`Request failed: ${response.status}`);
+        throw new ApiError(`Request failed: ${response.status}`, response.status);
     }
 
     return response;

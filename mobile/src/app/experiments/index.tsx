@@ -1,68 +1,70 @@
-
 import { useEffect, useState } from "react";
 import { useRouter } from "expo-router";
 import { ActivityIndicator, FlatList, Text, View } from "react-native";
 
-import { getOwnedExperiments } from "@/api/experiments";
+import { getOwnedExperiments, getCollaboratedExperiments } from "@/api/experiments";
 import { getLatestMeasurement } from "@/api/measurements";
 
 import type { Experiment } from "@/types/experiments";
 
 import ExperimentCard from "@/components/experiment_list_card";
 
-import { theme } from "@/styles/theme";
 import { experimentListStyles } from "@/styles/experiment-list";
 import { globalStyles } from "@/styles/global-styles";
 
 
 export default function Experiments() {
-   
+
+
     const router = useRouter();
 
     const [experiments, setExperiments] = useState<Experiment[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
-    const [lastMeasurements, setLastMeasurements] =useState<Record<number, string | null>>({}); // wykorzystujemy id eksperymentu jako klucz
-    
-    useEffect(() => {
 
+    const [lastMeasurements, setLastMeasurements] =
+        useState<Record<number, string | null>>({});
+
+    useEffect(() => {
         let active = true;
 
         async function loadExperiments() {
-
             try {
-                const experimentData = await getOwnedExperiments();
-                
-                const latestMeasurements = await Promise.allSettled(
+                const [owned, collaborated] = await Promise.all([
+                    getOwnedExperiments(),
+                    getCollaboratedExperiments(),
+                ]);
 
+                const experimentData = [...owned, ...collaborated];
+
+                if (!active) return;
+
+                setExperiments(experimentData);
+                setError("");
+                setLoading(false);
+
+                await Promise.allSettled(
                     experimentData.map(async experiment => {
-                        const measurement = await getLatestMeasurement(experiment.id);
+                        const measurement = await getLatestMeasurement(
+                            experiment.id
+                        );
 
-                        return {
-                            experimentId: experiment.id,
-                            createdAt: measurement?.created_at ?? null,
-                        };
+                        if (active) {
+                            setLastMeasurements(previous => ({
+                                ...previous,
+                                [experiment.id]:
+                                    measurement?.created_at ?? null,
+                            }));
+                        }
                     })
                 );
-
-                const measurementData: Record<number, string | null> = {};
-
-                latestMeasurements.forEach(result => {
-                    if (result.status === "fulfilled") {
-                        measurementData[result.value.experimentId] =
-                            result.value.createdAt;
-                    }
-                });
-
-                if (active) {
-                    setExperiments(experimentData);
-                    setLastMeasurements(measurementData)
-                }
 
             } catch (error) {
                 if (active) {
                     setError(
-                        error instanceof Error ? error.message: "Nie udało się pobrać eksperymentów."
+                        error instanceof Error
+                            ? error.message
+                            : "Nie udało się pobrać eksperymentów."
                     );
                 }
 
@@ -73,9 +75,7 @@ export default function Experiments() {
             }
         }
 
-        loadExperiments();
-
-
+        void loadExperiments();
 
         return () => {
             active = false;
@@ -91,15 +91,18 @@ export default function Experiments() {
         });
     }
 
+
     return (
         <View style={experimentListStyles.container}>
 
             {loading ? (
                 <ActivityIndicator size="large" />
+
             ) : error ? (
                 <Text>{error}</Text>
+
             ) : (
-            
+
                 <FlatList
                     style={experimentListStyles.container}
                     contentContainerStyle={experimentListStyles.content}
@@ -109,7 +112,7 @@ export default function Experiments() {
 
                     ListHeaderComponent={
                         <Text style={globalStyles.title}>
-                            Wszystkie eksperymenty:
+                            Wszystkie moje eksperymenty:
                         </Text>
                     }
 
@@ -120,6 +123,7 @@ export default function Experiments() {
                             onPress={() => openExperiment(item.id)}
                         />
                     )}
+
                     ListEmptyComponent={
                         <Text style={globalStyles.centerText}>
                             Nie masz jeszcze żadnych eksperymentów.

@@ -1,21 +1,22 @@
 {
   "expo": {
-    "name": "mobile",
+    "name": "PlantStalker",
     "slug": "mobile",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/logo-color.png",
+    "icon": "./assets/images/app-logo.png",
     "scheme": "mobile",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/images/app-logo.png"
     },
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.anonymous.mobile"
+      "package": "pl.plantstalker.mobile",
+      "googleServicesFile": "./google-services.json"
     },
     "web": {
       "output": "server",
@@ -27,7 +28,7 @@
         "expo-splash-screen",
         {
           "backgroundColor": "#208AEF",
-          "image": "./assets/images/splash-icon.png",
+          "image": "./assets/images/app-logo.png",
           "imageWidth": 76
         }
       ],
@@ -51,6 +52,6 @@
         "projectId": "0786a77e-47c4-4682-aa61-7fa4883f8d5a"
       }
     },
-    "owner": "vxvyas-team"
+    "owner": "plantstalker"
   }
 }

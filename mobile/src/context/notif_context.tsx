@@ -1,5 +1,5 @@
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState} from "react";
 import type { ReactNode } from "react";
 import { AppState } from "react-native";
 
@@ -16,35 +16,54 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
     const [unread, setUnread] = useState<PlantNotification[]>([]);
     const [history, setHistory] = useState<PlantNotification[]>([]);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(isAuthenticated);
     const [historyLoading, setHistoryLoading] = useState(false);
     const [errorUnread, setErrorUnread] = useState<string | null>(null);
     const [errorHistory, setErrorHistory] = useState<string | null>(null);
 
-    const refreshUnread = useCallback(async () => {
+    const [previousAuthentication, setPreviousAuthentication] = useState(isAuthenticated);
+
+    if (previousAuthentication !== isAuthenticated) {
+
+        setPreviousAuthentication(isAuthenticated);
+
+        setUnread([]);
+        setHistory([]);
+        setErrorUnread(null);
+        setErrorHistory(null);
+        setLoading(isAuthenticated);
+        setHistoryLoading(false);
+    }
+
+   const refreshUnread = useCallback(async () => {
+
         if (!isAuthenticated) return;
 
-        setLoading(true);
+        await getNotifications()
+            .then(data => {
 
-        try {
-            const data = await getNotifications();
-            setUnread(
-                [...data].sort(
-                    (a, b) => 
-                        Date.parse(b.created_at) -
-                        Date.parse(a.created_at)
-                ));
-            setErrorUnread(null);
+                setUnread(
+                    [...data].sort(
+                        (a, b) =>
+                            Date.parse(b.created_at) -
+                            Date.parse(a.created_at)
+                    )
+                );
 
-        } catch (e) {
-            setErrorUnread(
-                e instanceof Error
-                    ? e.message
-                    : "Błąd pobierania powiadomień."
-            );
-        } finally {
-            setLoading(false);
-        }
+                setErrorUnread(null);
+            })
+            .catch(error => {
+
+                setErrorUnread(
+                    error instanceof Error
+                        ? error.message
+                        : "Błąd pobierania powiadomień."
+                );
+            })
+            .finally(() => {
+                setLoading(false);
+            });
+
     }, [isAuthenticated]);
 
     const refreshHistory = useCallback(async () => {
@@ -91,15 +110,10 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
             )
         );
         await refreshHistory()
-    }, []);
+    }, [refreshHistory]);
 
     useEffect(() => {
         if (!isAuthenticated) {
-            setUnread([]);
-            setErrorUnread(null);
-            setErrorHistory(null);
-            setLoading(false);
-            setHistoryLoading(false);
             return;
         }
 
