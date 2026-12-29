@@ -5,9 +5,21 @@
 #include "device_config.h"
 #include <ArduinoJson.h>
 #include <time.h>
+#include <sys/time.h>
 
 unsigned long lastCommandCheckAt = 0, lastConfigCheckAt = 0;
-const unsigned long commandCheckIntervalMs = 5000, configCheckIntervalMs = 30000;
+const unsigned long commandCheckIntervalMs = 500, configCheckIntervalMs = 30000;
+const unsigned long MAX_START_AGE_MS = 5000;
+const unsigned long MAX_CONTROL_RESPONSE_MS = 2000;
+const unsigned long MAX_ACTIVE_FEEDBACK_MS = 11000;
+const unsigned long START_FEEDBACK_MS = 500;
+int activePumpPot = 0;
+unsigned long activePumpSince = 0;
+bool awaitingPumpStart = false;
+byte nextCommandChannel = 0;
+bool checkActiveFirst = true;
+String pendingMeasurements[POT_CHANNEL_COUNT];
+byte pendingCount = 0;
 int assignedExperimentId = 0, assignedStationNumber = 0;
 int assignedPotNumbers[POT_CHANNEL_COUNT] = {};
 int lastForwardedCommandIds[POT_CHANNEL_COUNT] = {};
@@ -20,6 +32,15 @@ size_t serialLen = 0;
 bool droppingLongLine = false;
 
 bool clockReady = false;
+bool wifiConnected = false;
+unsigned long lastWifiAttemptAt = 0, lastClockAttemptAt = 0;
+const unsigned long WIFI_RETRY_MS = 30000, CLOCK_RETRY_MS = 30000;
+// Granice waznosci certyfikatu GTS Root R4. Zegar ESP pracuje w UTC.
+const time_t MIN_VALID_TIME = 1700000000;
+const time_t MAX_VALID_TIME = 2097705600; // 22.06.2036 00:00 UTC
+bool clockRequested = false;
+const unsigned long CONFIG_RETRY_MS = 5000;
+bool configRetry = false;
 static const char BACKEND_CA_CERT[] PROGMEM = R"EOF(
 -----BEGIN CERTIFICATE-----
 MIICCTCCAY6gAwIBAgINAgPlwGjvYxqccpBQUjAKBggqhkjOPQQDAzBHMQswCQYD
@@ -44,45 +65,91 @@ void setup() {
   // POST ESP nie czyta UART, dlatego powiększony bufor chroni kolejne rekordy.
   Serial.setRxBufferSize(1024);
   Serial.begin(9600);
+  WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  Serial.print("Laczenie z WiFi");
-  while (WiFi.status() != WL_CONNECTED) { delay(500); Serial.print("."); }
-  Serial.println(); Serial.print("IP ESP: "); Serial.println(WiFi.localIP());
-  clockReady = syncClock();
-  if (!clockReady) {
-    Serial.println("Blad: nie udalo sie ustawic czasu; HTTPS wylaczone");
-  }
+  lastWifiAttemptAt = millis();
+  Serial.println("Laczenie z WiFi");
 }
 
 void loop() {
   readSerialPayload();
-
-  if (lastConfigCheckAt == 0 ||
-      millis() - lastConfigCheckAt >= configCheckIntervalMs) {
-    lastConfigCheckAt = millis();
-    fetchSensorConfigs();
+  if (!connectionReady()) {
+    delay(50);
+    return;
   }
-
-  if (lastCommandCheckAt == 0 ||
-      millis() - lastCommandCheckAt >= commandCheckIntervalMs) {
+  // Po restarcie Mega komunikat PUMP_IDLE moze nie dotrzec.
+  const unsigned long feedbackLimit = awaitingPumpStart ? START_FEEDBACK_MS : MAX_ACTIVE_FEEDBACK_MS;
+  if (activePumpPot && millis() - activePumpSince >= feedbackLimit) activePumpPot = 0;
+  if (assignmentReady && (lastCommandCheckAt == 0 ||
+      millis() - lastCommandCheckAt >= commandCheckIntervalMs)) {
     lastCommandCheckAt = millis();
     fetchPumpCommands();
+    readSerialPayload();
+    if (lastCommandCheckAt == 0) return;
   }
+  // Nie blokuj sprawdzania STOP wysylaniem pomiarow lub pobieraniem konfiguracji.
+  if (activePumpPot) {
+    delay(1);
+    return;
+  }
+  const unsigned long configInterval = configRetry ? CONFIG_RETRY_MS : configCheckIntervalMs;
+  if (lastConfigCheckAt == 0 || millis() - lastConfigCheckAt >= configInterval) {
+    lastConfigCheckAt = millis();
+    configRetry = true;
+    fetchSensorConfigs();
+    if (assignmentReady && lastCommandCheckAt == 0) return;
+  }
+  if (pendingCount) {
+    sendToBackend(pendingMeasurements[0]);
+    for (byte i = 1; i < pendingCount; i++) pendingMeasurements[i - 1] = pendingMeasurements[i];
+    pendingMeasurements[--pendingCount] = "";
+  }
+  delay(1);
 }
 
-bool syncClock() {
-  configTime(0, 0, "pool.ntp.org", "time.nist.gov");
-
-  time_t now = time(nullptr);
-  const time_t minValidTime = 1700000000;
-
-  unsigned long startedAt = millis();
-  while (now < minValidTime && millis() - startedAt < 15000) {
-    delay(250);
-    now = time(nullptr);
+bool connectionReady() {
+  const unsigned long now = millis();
+  if (WiFi.status() != WL_CONNECTED) {
+    if (wifiConnected) {
+      Serial.println("Brak WiFi");
+      wifiConnected = false;
+    }
+    if (now - lastWifiAttemptAt >= WIFI_RETRY_MS) {
+      lastWifiAttemptAt = now;
+      WiFi.reconnect();
+    }
+    return false;
   }
-
-  return now >= minValidTime;
+  if (!wifiConnected) {
+    wifiConnected = true;
+    clockRequested = false;
+    lastConfigCheckAt = 0;
+    lastCommandCheckAt = 0;
+    Serial.print("IP ESP: "); Serial.println(WiFi.localIP());
+  }
+  const time_t utc = time(nullptr);
+  if (utc >= MIN_VALID_TIME && utc < MAX_VALID_TIME) {
+    if (!clockReady) {
+      char stamp[24];
+      struct tm utcTime;
+      gmtime_r(&utc, &utcTime);
+      strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", &utcTime);
+      Serial.print("Zegar UTC: "); Serial.println(stamp);
+      Serial.println("Zegar ustawiony - rozpoczynam HTTPS");
+      lastConfigCheckAt = 0;
+      lastCommandCheckAt = 0;
+    }
+    clockReady = true;
+    return true;
+  }
+  clockReady = false;
+  if (!clockRequested || now - lastClockAttemptAt >= CLOCK_RETRY_MS) {
+    clockRequested = true;
+    lastClockAttemptAt = now;
+    Serial.println("Czekam na czas NTP - ponowie za 30 s");
+    configTime(0, 0, "tempus1.gum.gov.pl", "time.google.com", "pool.ntp.org");
+  }
+  return false;
 }
 
 void readSerialPayload() {
@@ -96,8 +163,21 @@ void readSerialPayload() {
         serialBuf[serialLen] = '\0';
         String payload(serialBuf);
         payload.trim();
-        if (payload.startsWith("{")) {
-          sendToBackend(payload);
+        if (payload.startsWith("PUMP_ACTIVE:")) {
+          activePumpPot = payload.substring(12).toInt();
+          awaitingPumpStart = false;
+          activePumpSince = millis();
+          checkActiveFirst = true;
+          lastCommandCheckAt = 0;
+        } else if (payload == "PUMP_IDLE") {
+          activePumpPot = 0;
+          lastCommandCheckAt = 0;
+        } else if (payload.startsWith("{")) {
+          if (pendingCount < POT_CHANNEL_COUNT) {
+            pendingMeasurements[pendingCount++] = payload;
+          } else {
+            Serial.println("Pelna kolejka pomiarow");
+          }
         }
       }
       serialLen = 0;
@@ -119,10 +199,7 @@ void readSerialPayload() {
 
 
 bool ensureWifi() {
-  if (WiFi.status() == WL_CONNECTED) return true;
-  WiFi.reconnect();
-  Serial.println("Brak WiFi");
-  return false;
+  return WiFi.status() == WL_CONNECTED;
 }
 
 void sendToBackend(String payload) {
@@ -180,7 +257,7 @@ void fetchSensorConfigs() {
 
     if (!http.begin(client, url)) {
       http.end();
-      continue;
+      return;
     }
 
     http.addHeader("X-Pump-Device-Key", PUMP_DEVICE_API_KEY);
@@ -193,6 +270,8 @@ void fetchSensorConfigs() {
       if (error) {
         Serial.print(F("Błąd parsowania konfiguracji JSON: "));
         Serial.println(error.c_str());
+        http.end();
+        return;
       } else {
         int currentExperiment = doc["experiment_id"] | 0;
         int currentStation = doc["sensor_set_id"] | 0;
@@ -208,17 +287,28 @@ void fetchSensorConfigs() {
           if (frequencyResponse.length() == 0) {
             frequencyResponse = response;
           }
+        } else {
+          http.end();
+          return;
         }
       }
+    } else if (status != 404) {
+      Serial.print("Blad konfiguracji HTTP: "); Serial.println(status);
+      http.end();
+      return;
     }
     http.end();
   }
 
+  configRetry = false;
   if (experiment == 0 || station == 0) { clearAssignment(); return; }
   assignedExperimentId = experiment; assignedStationNumber = station;
   assignmentReady = false;
   for (byte i = 0; i < POT_CHANNEL_COUNT; i++) {
-    if (assignedPotNumbers[i] != pots[i]) lastForwardedCommandIds[i] = 0;
+    if (assignedPotNumbers[i] != pots[i]) {
+      lastForwardedCommandIds[i] = 0;
+      lastCommandCheckAt = 0;
+    }
     assignedPotNumbers[i] = pots[i];
     assignmentReady = assignmentReady || pots[i] > 0;
   }
@@ -263,18 +353,56 @@ String buildConfig(JsonDocument& doc) {
 }
 
 
+// Django zwraca ISO 8601 z przesunieciem strefy, np. +01:00 lub Z.
+// Zegar ESP pracuje w UTC. Nie uruchamiaj pompy z dawnego polecenia ON.
+bool recentStart(const char* timestamp) {
+  struct tm issued = {};
+  const char* zone = strptime(timestamp, "%Y-%m-%dT%H:%M:%S", &issued);
+  if (!zone) return false;
+  double fraction = 0;
+  if (*zone == '.') {
+    ++zone;
+    double place = 0.1;
+    while (*zone >= '0' && *zone <= '9') {
+      fraction += (*zone++ - '0') * place;
+      place *= 0.1;
+    }
+  }
+  int offset = 0;
+  if (*zone == '+' || *zone == '-') {
+    int hours, minutes;
+    if (sscanf(zone + 1, "%2d:%2d", &hours, &minutes) != 2) return false;
+    offset = (hours * 3600 + minutes * 60) * (*zone == '-' ? -1 : 1);
+  } else if (*zone != 'Z') {
+    return false;
+  }
+  const time_t issuedAt = mktime(&issued);
+  if (issuedAt == (time_t)-1) return false;
+  timeval now;
+  gettimeofday(&now, nullptr);
+  const double age = difftime(now.tv_sec, issuedAt - offset) + now.tv_usec / 1000000.0 - fraction;
+  return age >= -1 && age < MAX_START_AGE_MS / 1000.0;
+}
+
 void fetchPumpCommands() {
   if (!assignmentReady || !clockReady || !ensureWifi()) return;
 
   BearSSL::WiFiClientSecure client;
   client.setTrustAnchors(&backendTrustAnchor);
+  static BearSSL::Session session;
+  client.setSession(&session);
 
   HTTPClient http;
   String url;
   url.reserve(256);
 
-  for (byte channel = 0; channel < POT_CHANNEL_COUNT; channel++) {
+  const bool priority = activePumpPot && checkActiveFirst;
+  checkActiveFirst = true;
+  for (byte offset = 0; offset < POT_CHANNEL_COUNT; offset++) {
+    const byte channel = (nextCommandChannel + offset) % POT_CHANNEL_COUNT;
     if (assignedPotNumbers[channel] < 1) continue;
+    if (priority && assignedPotNumbers[channel] != activePumpPot) continue;
+    if (!priority) nextCommandChannel = (channel + 1) % POT_CHANNEL_COUNT;
     
     url = String(PUMP_COMMAND_API_URL);
     url += "?station_number=";
@@ -284,11 +412,14 @@ void fetchPumpCommands() {
 
     if (!http.begin(client, url)) {
       http.end();
-      continue;
+      return;
     }
 
+    http.setTimeout(MAX_CONTROL_RESPONSE_MS);
     http.addHeader("X-Pump-Device-Key",PUMP_DEVICE_API_KEY);
-    if (http.GET() == 200) {
+    const unsigned long startedAt = millis();
+    const int status = http.GET();
+    if (status == 200) {
       String response = http.getString();
       JsonDocument doc;
       DeserializationError error = deserializeJson(doc, response);
@@ -301,18 +432,45 @@ void fetchPumpCommands() {
         const char* commandValue = doc["arduino_command"] | "";
         String command = commandValue;
 
-        if (id > 0 && id != lastForwardedCommandIds[channel]
-            && command.length() > 0) {
+        if (id > 0 && doc["station_number"].as<int>() == assignedStationNumber
+            && doc["pot_number"].as<int>() == assignedPotNumbers[channel]) {
           String forwarded = commandForPot(command, assignedPotNumbers[channel]);
 
           if (forwarded.length() > 0) {
-            Serial.println(forwarded);
-            lastForwardedCommandIds[channel] = id;
+            const bool freshResponse = millis() - startedAt < MAX_CONTROL_RESPONSE_MS;
+            if (id != lastForwardedCommandIds[channel]) {
+              // OFF zawsze ma pierwszenstwo. Opoznione ON nie moze uruchomic pompy.
+              if (command.startsWith("PUMP_ON") && (!freshResponse || !recentStart(doc["created_at"] | ""))) {
+                Serial.println("Pominieto stare lub nieprawidlowe polecenie ON");
+                forwarded = "PUMP_OFF:" + String(assignedPotNumbers[channel]);
+              }
+              Serial.println(forwarded);
+              if (!activePumpPot && forwarded.startsWith("PUMP_ON")) {
+                activePumpPot = assignedPotNumbers[channel];
+                awaitingPumpStart = true;
+                activePumpSince = millis();
+                checkActiveFirst = true;
+              }
+              lastForwardedCommandIds[channel] = id;
+            }
+            if (freshResponse) {
+              Serial.print("PUMP_OK:"); Serial.println(assignedPotNumbers[channel]);
+            }
           }
         }
       }
+    } else if (status == 404 && http.getString().indexOf("Brak komend sterowania pompa.") >= 0
+        && millis() - startedAt < MAX_CONTROL_RESPONSE_MS) {
+      // Aktywna doniczka bez polecenia recznego moze pracowac w trybie AUTO.
+      Serial.print("PUMP_OK:"); Serial.println(assignedPotNumbers[channel]);
+    } else {
+      Serial.print("Blad sterowania P"); Serial.print(assignedPotNumbers[channel]);
+      Serial.print(" HTTP: "); Serial.println(status);
     }
     http.end();
+    // Dodatkowy kanal tylko po szybkiej odpowiedzi dla podlewanej doniczki.
+    if (priority && millis() - startedAt < 1000) checkActiveFirst = false;
+    return;
   }
 }
 

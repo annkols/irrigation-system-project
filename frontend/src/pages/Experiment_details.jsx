@@ -171,6 +171,7 @@ function Experiment_details() {
   const [pumpCommandHasError, setPumpCommandHasError] = useState(false);
   const [isSendingPumpCommand, setIsSendingPumpCommand] = useState(false);
   const [pumpDurationSeconds, setPumpDurationSeconds] = useState("3");
+  const maxPumpDurationSeconds = 10;
   const [lightCalculatorLux, setLightCalculatorLux] = useState(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
@@ -851,7 +852,7 @@ function Experiment_details() {
 
   const handleWaterAllPots = () => {
     const duration = Number(pumpDurationSeconds);
-    if (!Number.isInteger(duration) || duration < 1 || duration > 60) {
+    if (!Number.isInteger(duration) || duration < 1 || duration > maxPumpDurationSeconds) {
       setPumpCommandStatus(t('experimentDetails.errors.duration'));
       setPumpCommandHasError(true);
       return;
@@ -1236,7 +1237,7 @@ function Experiment_details() {
                   onSubmit={(event) => {
                     event.preventDefault();
                     const duration = Number(pumpDurationSeconds);
-                    if (!Number.isInteger(duration) || duration < 1 || duration > 60) {
+                    if (!Number.isInteger(duration) || duration < 1 || duration > maxPumpDurationSeconds) {
                       setPumpCommandStatus(t('experimentDetails.errors.duration'));
                       setPumpCommandHasError(true);
                       return;
@@ -1249,7 +1250,7 @@ function Experiment_details() {
                     id="pump-duration"
                     type="number"
                     min="1"
-                    max="60"
+                    max={maxPumpDurationSeconds}
                     step="1"
                     value={pumpDurationSeconds}
                     onChange={(event) => setPumpDurationSeconds(event.target.value)}

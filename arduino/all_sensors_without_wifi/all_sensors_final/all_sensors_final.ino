@@ -4,12 +4,13 @@
 #include <Adafruit_BME280.h>
 #include <OneWire.h>
 #include <DallasTemperature.h>
+#include <util/atomic.h>
 
 const byte CHANNEL_COUNT = 3;
 const byte SOIL_MOISTURE_PINS[CHANNEL_COUNT] = {A0, A1, A2};
 const byte SOIL_TEMPERATURE_PINS[CHANNEL_COUNT] = {35, 36, 38};
 const byte PUMP_RELAY_PIN = 22;
-const byte VALVE_RELAY_PINS[CHANNEL_COUNT] = {23, 24, 25};
+constexpr byte VALVE_RELAY_PINS[CHANNEL_COUNT] = {23, 24, 25};
 const byte RELAY_ON = LOW;
 const byte RELAY_OFF = HIGH;
 const byte BH1750_ADDRESS = 0x23;
@@ -20,7 +21,13 @@ const float MIN_VALID_SOIL_VOLTAGE = 0.15F;
 const float MAX_VALID_SOIL_VOLTAGE = 3.15F;
 const float MOISTURE_START_PERCENT = 16.0F;
 const float MOISTURE_STOP_PERCENT = 25.0F;
-const unsigned long MAX_WATERING_TIME_MS = 60UL * 1000UL;
+const byte MAX_WATERING_SECONDS = 10;
+const unsigned long MAX_WATERING_TIME_MS = MAX_WATERING_SECONDS * 1000UL;
+const unsigned long PUMP_CONTACT_TIMEOUT_MS = 5000;
+const unsigned long MAX_QUEUED_WAIT_MS = (CHANNEL_COUNT - 1) * MAX_WATERING_TIME_MS + PUMP_CONTACT_TIMEOUT_MS;
+const byte TIMER_TICK_MS = 10;
+unsigned long lastPumpContactAt[CHANNEL_COUNT] = {};
+bool pumpContactReady[CHANNEL_COUNT] = {};
 const unsigned long VALVE_SWITCH_DELAY_MS = 200;
 const unsigned long MEASUREMENT_SEND_GAP_MS = 7000;
 
@@ -55,6 +62,7 @@ struct ChannelState {
   ControlMode mode;
   unsigned long timedUntil;
   unsigned long timedDurationMs;
+  unsigned long queuedAt;
 };
 ChannelState channels[CHANNEL_COUNT];
 
@@ -68,6 +76,9 @@ unsigned long lastMoistureAt = 0, lastSoilTemperatureAt = 0, lastLightAt = 0;
 unsigned long lastAirTemperatureAt = 0, lastAirHumidityAt = 0, lastPressureAt = 0;
 int activeChannel = -1, nextChannel = 0;
 unsigned long wateringStartedAt = 0;
+volatile unsigned int wateringTicksLeft = 0;
+volatile unsigned int contactTicksLeft = 0;
+volatile bool wateringLimitReached = false;
 bool irrigationStateChanged = false;
 bool measurementPending[CHANNEL_COUNT] = {false, false, false};
 bool pendingMoisture[CHANNEL_COUNT] = {false, false, false};
@@ -79,6 +90,20 @@ bool pendingPressure[CHANNEL_COUNT] = {false, false, false};
 byte nextMeasurementChannel = 0;
 unsigned long lastMeasurementSentAt = 0;
 
+// Timer1 pilnuje obu limitow nawet podczas blokujacych odczytow czujnikow.
+// Mega 2560: D22-D25 to PA0-PA3. HIGH wylacza wszystkie cztery przekazniki.
+static_assert(PUMP_RELAY_PIN == 22 && VALVE_RELAY_PINS[0] == 23 &&
+              VALVE_RELAY_PINS[1] == 24 && VALVE_RELAY_PINS[2] == 25 &&
+              RELAY_OFF == HIGH, "Sprawdz ustawienia awaryjnego wylaczenia przekaznikow");
+ISR(TIMER1_COMPA_vect) {
+  if (--contactTicksLeft == 0 || --wateringTicksLeft == 0) {
+    PORTA |= _BV(PA0) | _BV(PA1) | _BV(PA2) | _BV(PA3);
+    TIMSK1 &= ~_BV(OCIE1A);
+    TCCR1B = 0;
+    wateringLimitReached = true;
+  }
+}
+
 void setup() {
   Serial.begin(9600);
   EspSerial.begin(9600);
@@ -89,6 +114,7 @@ void setup() {
     pinMode(VALVE_RELAY_PINS[i], OUTPUT);
     channels[i] = {0, 0, 0, false, false, false, false, MODE_AUTO, 0, 0};
     soilTemperatureSensors[i]->begin();
+    soilTemperatureSensors[i]->setWaitForConversion(false);
     Serial.print("DS18B20 na D"); Serial.print(SOIL_TEMPERATURE_PINS[i]);
     Serial.print(": wykryto "); Serial.print(soilTemperatureSensors[i]->getDeviceCount());
     Serial.println(" czujnik(ow)");
@@ -102,10 +128,12 @@ void setup() {
 }
 
 void loop() {
+  checkWateringLimit();
   handleEspCommands();
+  checkPumpContact();
   unsigned long now = millis();
   bool moistureUpdated = due(lastMoistureAt, soilMoistureIntervalMs, now);
-  bool soilTemperatureUpdated = due(lastSoilTemperatureAt, soilTemperatureIntervalMs, now);
+  bool soilTemperatureUpdated = soilTemperatureReady(now);
   bool lightUpdated = hasLightSensor && due(lastLightAt, lightIntervalMs, now);
   bool airTemperatureUpdated = hasAirSensor && due(lastAirTemperatureAt, airTemperatureIntervalMs, now);
   bool airHumidityUpdated = hasAirSensor && due(lastAirHumidityAt, airHumidityIntervalMs, now);
@@ -124,7 +152,8 @@ void loop() {
   }
 
   updateAutoDemand();
-  updateIrrigation(now);
+  checkPumpContact();
+  updateIrrigation(millis());
   if (assignmentReady && (moistureUpdated || soilTemperatureUpdated || lightUpdated || airUpdated || irrigationStateChanged)) {
     for (byte i = 0; i < CHANNEL_COUNT; i++) if (channels[i].potNumber > 0)
       queueMeasurement(i, moistureUpdated, soilTemperatureUpdated, lightUpdated,
@@ -166,8 +195,22 @@ void readMoisture() {
   }
 }
 
+// DS18B20: rozpocznij pomiar na wszystkich kanalach i obsluz polecenia w czasie konwersji.
+bool soilTemperatureReady(unsigned long now) {
+  static bool converting = false;
+  static unsigned long startedAt = 0;
+  if (!converting && due(lastSoilTemperatureAt, soilTemperatureIntervalMs, now)) {
+    for (byte i = 0; i < CHANNEL_COUNT; i++) soilTemperatureSensors[i]->requestTemperatures();
+    startedAt = millis();
+    converting = true;
+    return false;
+  }
+  if (!converting || now - startedAt < 750) return false;
+  converting = false;
+  return soilTemperatureIntervalMs > 0;
+}
+
 void readSoilTemperatures() {
-  for (byte i = 0; i < CHANNEL_COUNT; i++) soilTemperatureSensors[i]->requestTemperatures();
   for (byte i = 0; i < CHANNEL_COUNT; i++) {
     float value = soilTemperatureSensors[i]->getTempCByIndex(0);
     channels[i].temperatureValid = value != DEVICE_DISCONNECTED_C && value > -55 && value < 125;
@@ -197,27 +240,66 @@ void updateAutoDemand() {
   }
 }
 
+void checkPumpContact() {
+  const unsigned long now = millis();
+  for (byte i = 0; i < CHANNEL_COUNT; i++) {
+    if (!pumpContactReady[i] || now - lastPumpContactAt[i] < PUMP_CONTACT_TIMEOUT_MS) continue;
+    pumpContactReady[i] = false;
+    if (activeChannel == i) {
+      stopOnContactLoss();
+      return;
+    }
+    if (channels[i].mode == MODE_AUTO ||
+        (channels[i].mode == MODE_TIMED && channels[i].timedUntil == 0)) continue;
+    channels[i].mode = MODE_MANUAL_OFF;
+    channels[i].autoDemand = false;
+    channels[i].timedUntil = 0;
+  }
+}
+
+void stopOnContactLoss() {
+  // Po awarii nie wznawiaj oczekujacych polecen recznych po powrocie sieci.
+  for (byte i = 0; i < CHANNEL_COUNT; i++) {
+    if (i != activeChannel && channels[i].mode == MODE_AUTO) continue;
+    channels[i].mode = MODE_MANUAL_OFF;
+    channels[i].autoDemand = false;
+    channels[i].timedUntil = 0;
+  }
+  stopIrrigation();
+  Serial.println("STOP: brak odpowiedzi serwera przez 5 sekund");
+}
+
 bool demandsWater(byte channel, unsigned long now) {
   ChannelState &state = channels[channel];
-  if (state.potNumber < 1) return false;
+  if (state.mode == MODE_TIMED && state.timedUntil == 0 && now - state.queuedAt >= MAX_QUEUED_WAIT_MS)
+    state.mode = MODE_MANUAL_OFF;
+  if (state.potNumber < 1 || !pumpContactReady[channel]) return false;
   if (state.mode == MODE_TIMED && state.timedUntil != 0 && (long)(now - state.timedUntil) >= 0)
     state.mode = MODE_MANUAL_OFF;
   if (state.mode == MODE_MANUAL_ON || state.mode == MODE_TIMED) return true;
   return state.mode == MODE_AUTO && state.autoDemand && !state.safetyLockout;
 }
 
+void checkWateringLimit() {
+  if (activeChannel < 0) return;
+  if (!wateringLimitReached && millis() - wateringStartedAt < MAX_WATERING_TIME_MS) return;
+  if (contactTicksLeft == 0) {
+    stopOnContactLoss();
+    return;
+  }
+  ChannelState &state = channels[activeChannel];
+  state.safetyLockout = true;
+  state.autoDemand = false;
+  if (state.mode != MODE_AUTO) state.mode = MODE_MANUAL_OFF;
+  stopIrrigation();
+  Serial.println("STOP: limit 10 sekund podlewania");
+}
+
 void updateIrrigation(unsigned long now) {
   if (!assignmentReady) { stopIrrigation(); return; }
-  if (activeChannel >= 0) {
-    if (now - wateringStartedAt >= MAX_WATERING_TIME_MS) {
-      channels[activeChannel].safetyLockout = true;
-      channels[activeChannel].autoDemand = false;
-      if (channels[activeChannel].mode != MODE_AUTO) channels[activeChannel].mode = MODE_MANUAL_OFF;
-      Serial.println("STOP: przekroczono 1 minute podlewania");
-      stopIrrigation();
-    } else if (!demandsWater(activeChannel, now)) {
-      int finished = activeChannel; stopIrrigation(); nextChannel = (finished + 1) % CHANNEL_COUNT;
-    }
+  checkWateringLimit();
+  if (activeChannel >= 0 && !demandsWater(activeChannel, now)) {
+    int finished = activeChannel; stopIrrigation(); nextChannel = (finished + 1) % CHANNEL_COUNT;
   }
   if (activeChannel < 0) {
     for (byte offset = 0; offset < CHANNEL_COUNT; offset++) {
@@ -231,21 +313,50 @@ void startIrrigation(byte channel) {
   stopIrrigation();
   digitalWrite(VALVE_RELAY_PINS[channel], RELAY_ON);
   delay(VALVE_SWITCH_DELAY_MS);
-  digitalWrite(PUMP_RELAY_PIN, RELAY_ON);
-  activeChannel = channel; wateringStartedAt = millis();
+  const unsigned long contactAge = millis() - lastPumpContactAt[channel];
+  if (contactAge > PUMP_CONTACT_TIMEOUT_MS - TIMER_TICK_MS) {
+    digitalWrite(VALVE_RELAY_PINS[channel], RELAY_OFF);
+    return;
+  }
+  ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
+    TCCR1A = 0;
+    TCCR1B = 0;
+    TCNT1 = 0;
+    OCR1A = F_CPU / 64UL * TIMER_TICK_MS / 1000UL - 1;
+    TIFR1 = _BV(OCF1A);
+    wateringTicksLeft = MAX_WATERING_TIME_MS / TIMER_TICK_MS;
+    contactTicksLeft = (PUMP_CONTACT_TIMEOUT_MS - contactAge) / TIMER_TICK_MS;
+    wateringLimitReached = false;
+    TIMSK1 |= _BV(OCIE1A);
+    activeChannel = channel;
+    wateringStartedAt = millis();
+    digitalWrite(PUMP_RELAY_PIN, RELAY_ON);
+    TCCR1B = _BV(WGM12) | _BV(CS11) | _BV(CS10);
+  }
   irrigationStateChanged = true;
   if (channels[channel].mode == MODE_TIMED && channels[channel].timedUntil == 0)
     channels[channel].timedUntil = wateringStartedAt + channels[channel].timedDurationMs;
+  EspSerial.print("PUMP_ACTIVE:"); EspSerial.println(channels[channel].potNumber);
   Serial.print("Podlewanie P"); Serial.println(channels[channel].potNumber);
 }
 
 void stopIrrigation() {
   bool wasRunning = activeChannel >= 0;
-  digitalWrite(PUMP_RELAY_PIN, RELAY_OFF);
+  ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
+    digitalWrite(PUMP_RELAY_PIN, RELAY_OFF);
+    TIMSK1 &= ~_BV(OCIE1A);
+    TCCR1B = 0;
+    wateringLimitReached = false;
+  }
   if (activeChannel >= 0) delay(VALVE_SWITCH_DELAY_MS);
   for (byte i = 0; i < CHANNEL_COUNT; i++) digitalWrite(VALVE_RELAY_PINS[i], RELAY_OFF);
   activeChannel = -1;
-  if (wasRunning) irrigationStateChanged = true;
+  if (wasRunning) {
+    // Kolejna doniczka musi otrzymac aktualne potwierdzenie po zakonczeniu cyklu.
+    for (byte i = 0; i < CHANNEL_COUNT; i++) pumpContactReady[i] = false;
+    EspSerial.println("PUMP_IDLE");
+    irrigationStateChanged = true;
+  }
 }
 
 int channelForPot(int pot) {
@@ -268,8 +379,10 @@ void handleEspCommands() {
         command.trim();
 
         if (command.length() > 0) {
-          Serial.print("ESP -> Mega: ");
-          Serial.println(command);
+          if (!command.startsWith("PUMP_OK:")) {
+            Serial.print("ESP -> Mega: ");
+            Serial.println(command);
+          }
 
           if (command.startsWith("CONFIG:")) {
             applyConfig(command);
@@ -316,19 +429,32 @@ void applyPumpCommand(String command) {
     Serial.println(" nie jest przypisana do tego sterownika");
     return;
   }
+  if (action == "PUMP_OK") {
+    if (activeChannel == channel) {
+      ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
+        if (wateringLimitReached) return;
+        contactTicksLeft = PUMP_CONTACT_TIMEOUT_MS / TIMER_TICK_MS;
+      }
+    }
+    pumpContactReady[channel] = true;
+    lastPumpContactAt[channel] = millis();
+    return;
+  }
   if (action == "PUMP_ON") {
     channels[channel].safetyLockout = false;
     if (secondColon > 0) {
       unsigned long seconds = command.substring(secondColon + 1).toInt();
       if (seconds < 1 || seconds > 60) return;
       channels[channel].mode = MODE_TIMED;
-      channels[channel].timedDurationMs = seconds * 1000UL;
-      channels[channel].timedUntil = 0; // Odliczanie zacznie sie dopiero po otwarciu tego zaworu.
+      channels[channel].queuedAt = millis();
+      channels[channel].timedDurationMs = min(seconds, (unsigned long)MAX_WATERING_SECONDS) * 1000UL;
+      channels[channel].timedUntil = activeChannel == channel ? millis() + channels[channel].timedDurationMs : 0;
     } else {
       channels[channel].mode = MODE_MANUAL_ON; channels[channel].timedUntil = 0;
     }
   } else if (action == "PUMP_OFF") {
     channels[channel].mode = MODE_MANUAL_OFF; channels[channel].timedUntil = 0;
+    if (activeChannel == channel) stopIrrigation();
   } else if (action == "PUMP_AUTO") {
     channels[channel].mode = MODE_AUTO; channels[channel].safetyLockout = false; channels[channel].timedUntil = 0;
   }
@@ -380,6 +506,7 @@ void applyConfig(String command) {
   assignmentReady = true;
   for (byte i = 0; i < CHANNEL_COUNT; i++) {
     channels[i].potNumber = newPotNumbers[i];
+    pumpContactReady[i] = false;
     channels[i].mode = MODE_AUTO; channels[i].autoDemand = false; channels[i].safetyLockout = false;
     channels[i].timedUntil = 0; channels[i].timedDurationMs = 0;
     measurementPending[i] = false;
@@ -406,6 +533,7 @@ void clearAssignments() {
   stopIrrigation(); experimentId = 0; stationNumber = 0; assignmentReady = false;
   for (byte i = 0; i < CHANNEL_COUNT; i++) {
     channels[i].potNumber = 0; channels[i].mode = MODE_AUTO; channels[i].autoDemand = false;
+    pumpContactReady[i] = false;
     channels[i].timedUntil = 0; channels[i].timedDurationMs = 0;
     measurementPending[i] = false;
     pendingMoisture[i] = false; pendingSoilTemperature[i] = false;
