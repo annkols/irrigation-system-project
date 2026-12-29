@@ -4,13 +4,17 @@ import { ApiError } from "./access";
 
 import { LoginResponse } from "@/types/loginResponse";
 
+import { requestTimeout } from "./request_timer";
+
 // POST z danymi do zalogowania i zapisanie tokenu sesji
 export async function login(email: string, password: string) {
 
+    const url = `${getApiUrl()}/auth/login/`;
+
     let response: Response;
-    
+
     try {
-         response = await fetch(`${getApiUrl()}/auth/login/`, {
+        response = await requestTimeout(url, {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
@@ -19,14 +23,14 @@ export async function login(email: string, password: string) {
                 email, password,
             }),
         });
-    } catch {
-        throw new ApiError("Network connection failed", 500)
+    } catch (error) {
+        throw new ApiError("Nie udało połączyć się z serwerem.", 0);
     }
 
     const data = await response.json().catch(() => null);
 
     if (!response.ok) {
-        throw new ApiError(data?.detail || "Login failed", response.status);
+        throw new ApiError(data?.detail || "Logowanie się nie powiodło", response.status);
     }
 
     if (
@@ -39,7 +43,13 @@ export async function login(email: string, password: string) {
         );
     }
 
-    await saveTokens(data.access, data.refresh);
+    try {
+        await saveTokens(data.access, data.refresh);
+
+    } catch (error) {
+
+        throw error;
+    }
 
     return data as LoginResponse;
 }

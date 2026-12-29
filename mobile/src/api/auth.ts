@@ -1,6 +1,7 @@
-
 import * as SecureStore from "expo-secure-store";
 import { getApiUrl } from "./config";
+
+import { requestTimeout } from "./request_timer";
 
 let refreshPromise: Promise<string> | null = null;
 let sessionExpiredHandler: (() => void) | null = null;
@@ -27,7 +28,7 @@ async function performRefresh(): Promise<string> {
         throw new Error("Session expired");
     }
 
-    const response = await fetch(`${getApiUrl()}/auth/token/refresh/`, {
+    const response = await requestTimeout(`${getApiUrl()}/auth/token/refresh/`, {
         method: "POST",
         headers: {
             "Content-Type": "application/json",

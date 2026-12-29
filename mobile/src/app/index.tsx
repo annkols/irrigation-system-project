@@ -140,6 +140,7 @@ export default function Index() {
                             keyboardType="email-address"
                             autoComplete="email"
                             style={[loginScreenStyles.inputField, error ? loginScreenStyles.inputFieldError : null]}
+                            placeholderTextColor={theme.colors.onSurfaceVariant}
                         />
 
                         <TextInput
@@ -151,6 +152,7 @@ export default function Index() {
                             autoComplete="current-password"
                             style={[loginScreenStyles.inputField, error ? loginScreenStyles.inputFieldError : null]}
                             onSubmitEditing={() => void handleLogin()}
+                            placeholderTextColor={theme.colors.onSurfaceVariant}
                         />
                     </View>
 

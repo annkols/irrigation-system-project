@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
-import { Alert, FlatList, Pressable, StyleSheet, View, } from "react-native";
-import { ActivityIndicator, Card, Text, Icon } from "react-native-paper";
+import { Alert, FlatList, Pressable, View, } from "react-native";
+import { Card, Text, Icon } from "react-native-paper";
 
 import { useFocusEffect, useRouter } from "expo-router";
 
@@ -12,7 +12,6 @@ import type { PlantNotification } from "@/types/notifications";
 
 import { theme } from "@/styles/theme";
 import { experimentOverviewStyles } from "@/styles/experiment-overview";
-import { experimentDetailStyles } from "@/styles/experiment-detail";
 import { notificationStyles } from "@/styles/notification-screen"
 
 import Swipeable from "react-native-gesture-handler/ReanimatedSwipeable";
@@ -63,7 +62,7 @@ export default function NotificationsScreen() {
     async function dismissBySwipe(id: string) {
         try {
             await dismiss(id);
-        } catch (error) {
+        } catch {
             Alert.alert(
                 "Błąd",
                 "Nie udało się odrzucić powiadomienia."

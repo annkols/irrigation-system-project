@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo } from "react";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { ActivityIndicator, ScrollView, Text, View, Pressable } from "react-native";
+import { useLocalSearchParams } from "expo-router";
+import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 import { Chip } from "react-native-paper";
 
 import { getExperiment } from "@/api/experiments";
@@ -33,9 +33,8 @@ export default function ExperimentDetails() {
     const [measurementError, setMeasurementError] = useState("");
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
-    const [selectedPot, setSelectedPot] = useState<number | undefined>(undefined);
+    const [preferredPot, setSelectedPot] = useState<number | undefined>(undefined);
 
-    const router= useRouter()
 
     useEffect(() => {
 
@@ -65,6 +64,9 @@ export default function ExperimentDetails() {
                     : experimentData.pot_numbers[0];
 
                 if (active) {
+                    setMeasurements([]);
+                    setMeasurementLoading(true);
+                    setMeasurementError("");
                     setExperiment(experimentData);
                     setSelectedPot(initialPot);
                 }
@@ -114,32 +116,14 @@ export default function ExperimentDetails() {
 
     }, [experiment, measurements]);
 
-    useEffect(() => {
 
-        if (potNumbers.length === 0) {
-            setSelectedPot(undefined);
-            return;
-        }
-
-        setSelectedPot(currentPot => {
-
-            if (
-                currentPot !== undefined &&
-                potNumbers.includes(currentPot)
-            ) {
-                return currentPot;
-            }
-
-            const requestedPot = Number(pot);
-
-            if (potNumbers.includes(requestedPot)) {
-                return requestedPot;
-            }
-
-            return potNumbers[0];
-        });
-
-    }, [potNumbers, pot]);
+    const selectedPot =
+        preferredPot !== undefined &&
+        potNumbers.includes(preferredPot)
+            ? preferredPot
+            : potNumbers.includes(Number(pot))
+                ? Number(pot)
+                : potNumbers[0];
 
     useEffect(() => {
 
@@ -152,10 +136,6 @@ export default function ExperimentDetails() {
         let active = true;
         let latestMeasurementId: number | undefined;
         let refreshTimer: ReturnType<typeof setTimeout> | undefined;
-
-        setMeasurements([]);
-        setMeasurementLoading(true);
-        setMeasurementError("");
 
         async function loadMeasurements() {
 

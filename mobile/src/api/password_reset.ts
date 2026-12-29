@@ -1,6 +1,8 @@
 import { getApiUrl } from "./config";
 import { ApiError } from "./access";
 
+import { requestTimeout } from "./request_timer";
+
 export async function requestPasswordReset(
     email: string
 ): Promise<void> {
@@ -8,7 +10,7 @@ export async function requestPasswordReset(
     let response: Response;
 
     try {
-        response = await fetch(
+        response = await requestTimeout(
             `${getApiUrl()}/auth/password-reset/`,
             {
                 method: "POST",

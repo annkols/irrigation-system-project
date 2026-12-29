@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode, useRef} from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode} from "react";
 import * as SecureStore from "expo-secure-store";
 
 import { login as apiLogin } from "@/api/login";

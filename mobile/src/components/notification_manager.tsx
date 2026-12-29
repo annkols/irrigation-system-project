@@ -7,10 +7,8 @@ import * as Notifications from "expo-notifications";
 
 import { useAuth } from "@/context/auth_context";
 import { useNotifications } from "@/context/notif_context";
-import { registerForPushNotifications } from "@/notifications/notifications";
+import { registerForPushNotifications, TOKEN_KEY } from "@/notifications/notifications";
 import { registerPushDevice } from "@/api/notifications";
-
-const TOKEN_KEY = "registered_expo_push_token";
 
 export default function NotificationManager() {
     const router = useRouter();

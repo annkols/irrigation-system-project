@@ -5,7 +5,7 @@ import { theme } from "@/styles/theme";
 import { experimentOverviewStyles } from "@/styles/experiment-overview";
 import { experimentCardStyles } from "@/styles/experiment-list-card";
 import { useRouter } from "expo-router";
-import { Alert } from "react-native";
+
 export type ExperimentProps = {
     name: string;
     plantName: string;
