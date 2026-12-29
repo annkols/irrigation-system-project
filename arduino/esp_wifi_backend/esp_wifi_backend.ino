@@ -5,20 +5,16 @@
 #include "device_config.h"
 #include <ArduinoJson.h>
 #include <time.h>
-#include <sys/time.h>
 
 unsigned long lastCommandCheckAt = 0, lastConfigCheckAt = 0;
-const unsigned long commandCheckIntervalMs = 1000, configCheckIntervalMs = 30000;
-const unsigned long MAX_START_AGE_MS = 5000;
-const unsigned long MAX_CONTROL_RESPONSE_MS = 4000;
-const unsigned long MAX_ACTIVE_FEEDBACK_MS = 11000;
+const unsigned long commandCheckIntervalMs = 500, configCheckIntervalMs = 30000;
 int activePumpPot = 0;
-unsigned long activePumpSince = 0;
 byte nextCommandChannel = 0;
 bool checkActiveFirst = true;
 int assignedExperimentId = 0, assignedStationNumber = 0;
 int assignedPotNumbers[POT_CHANNEL_COUNT] = {};
-int lastForwardedCommandIds[POT_CHANNEL_COUNT] = {};
+// -1: jeszcze nie odczytano stanu po uruchomieniu. 0: brak polecenia w API.
+long lastCommandIds[POT_CHANNEL_COUNT];
 String lastForwardedConfig = "";
 bool assignmentReady = false;
 
@@ -56,6 +52,10 @@ p/SgguMh1YQdc4acLa/KNJvxn7kjNuK8YAOdgLOaVsjh4rsUecrNIdSUtUlD
 static BearSSL::X509List backendTrustAnchor(BACKEND_CA_CERT);
 
 
+void resetCommandIds() {
+  for (byte i = 0; i < POT_CHANNEL_COUNT; i++) lastCommandIds[i] = -1;
+}
+
 void setup() {
   // Mega może wysłać kilka rekordów jeden po drugim. W czasie wykonywania HTTPS
   // POST ESP nie czyta UART, dlatego powiększony bufor chroni kolejne rekordy.
@@ -72,18 +72,17 @@ void loop() {
     delay(50);
     return;
   }
-  if (activePumpPot && millis() - activePumpSince >= MAX_ACTIVE_FEEDBACK_MS) activePumpPot = 0;
-  readSerialPayload();
-  const unsigned long configInterval = configRetry ? CONFIG_RETRY_MS : configCheckIntervalMs;
-  if (!activePumpPot && (lastConfigCheckAt == 0 || millis() - lastConfigCheckAt >= configInterval)) {
-    lastConfigCheckAt = millis();
-    configRetry = true;
-    fetchSensorConfigs();
-  }
   if (assignmentReady && (lastCommandCheckAt == 0 ||
       millis() - lastCommandCheckAt >= commandCheckIntervalMs)) {
     lastCommandCheckAt = millis();
     fetchPumpCommands();
+  }
+  readSerialPayload();
+  const unsigned long configInterval = configRetry ? CONFIG_RETRY_MS : configCheckIntervalMs;
+  if (lastConfigCheckAt == 0 || millis() - lastConfigCheckAt >= configInterval) {
+    lastConfigCheckAt = millis();
+    configRetry = true;
+    fetchSensorConfigs();
   }
   delay(1);
 }
@@ -105,6 +104,7 @@ bool connectionReady() {
   }
   if (!wifiConnected) {
     wifiConnected = true;
+    resetCommandIds();
     clockRequested = false;
     lastConfigCheckAt = 0;
     lastCommandCheckAt = 0;
@@ -149,10 +149,10 @@ void readSerialPayload() {
         if (payload == "CONFIG_REQUEST") {
           activePumpPot = 0;
           lastConfigCheckAt = 0;
+          resetCommandIds();
           lastCommandCheckAt = 0;
         } else if (payload.startsWith("PUMP_ACTIVE:")) {
           activePumpPot = payload.substring(12).toInt();
-          activePumpSince = millis();
           checkActiveFirst = true;
           lastCommandCheckAt = 0;
         } else if (payload == "PUMP_IDLE") {
@@ -297,11 +297,12 @@ void fetchSensorConfigs() {
   configRetry = incomplete;
   if (incomplete && (assignmentReady || experiment == 0)) return;
   if (experiment == 0 || station == 0) { clearAssignment(); return; }
+  const bool changedExperiment = assignedExperimentId != experiment || assignedStationNumber != station;
   assignedExperimentId = experiment; assignedStationNumber = station;
   assignmentReady = false;
   for (byte i = 0; i < POT_CHANNEL_COUNT; i++) {
-    if (assignedPotNumbers[i] != pots[i]) {
-      lastForwardedCommandIds[i] = 0;
+    if (changedExperiment || assignedPotNumbers[i] != pots[i]) {
+      lastCommandIds[i] = -1;
       lastCommandCheckAt = 0;
     }
     assignedPotNumbers[i] = pots[i];
@@ -333,37 +334,6 @@ String buildConfig(JsonDocument& doc) {
 }
 
 
-// Django zwraca ISO 8601 z przesunieciem strefy, np. +01:00 lub Z.
-// Zegar ESP pracuje w UTC. Nie uruchamiaj pompy z dawnego polecenia ON.
-bool recentStart(const char* timestamp) {
-  struct tm issued = {};
-  const char* zone = strptime(timestamp, "%Y-%m-%dT%H:%M:%S", &issued);
-  if (!zone) return false;
-  double fraction = 0;
-  if (*zone == '.') {
-    ++zone;
-    double place = 0.1;
-    while (*zone >= '0' && *zone <= '9') {
-      fraction += (*zone++ - '0') * place;
-      place *= 0.1;
-    }
-  }
-  int offset = 0;
-  if (*zone == '+' || *zone == '-') {
-    int hours, minutes;
-    if (sscanf(zone + 1, "%2d:%2d", &hours, &minutes) != 2) return false;
-    offset = (hours * 3600 + minutes * 60) * (*zone == '-' ? -1 : 1);
-  } else if (*zone != 'Z') {
-    return false;
-  }
-  const time_t issuedAt = mktime(&issued);
-  if (issuedAt == (time_t)-1) return false;
-  timeval now;
-  gettimeofday(&now, nullptr);
-  const double age = difftime(now.tv_sec, issuedAt - offset) + now.tv_usec / 1000000.0 - fraction;
-  return age >= -1 && age < MAX_START_AGE_MS / 1000.0;
-}
-
 void fetchPumpCommands() {
   if (!assignmentReady || !clockReady || !ensureWifi()) return;
 
@@ -375,7 +345,7 @@ void fetchPumpCommands() {
   url.reserve(256);
 
   const bool priority = activePumpPot && checkActiveFirst;
-  checkActiveFirst = true;
+  checkActiveFirst = !priority;
   for (byte offset = 0; offset < POT_CHANNEL_COUNT; offset++) {
     const byte channel = (nextCommandChannel + offset) % POT_CHANNEL_COUNT;
     if (assignedPotNumbers[channel] < 1) continue;
@@ -393,9 +363,7 @@ void fetchPumpCommands() {
       return;
     }
 
-    http.setTimeout(MAX_CONTROL_RESPONSE_MS);
     http.addHeader("X-Pump-Device-Key",PUMP_DEVICE_API_KEY);
-    const unsigned long startedAt = millis();
     const int status = http.GET();
     if (status == 200) {
       String response = http.getString();
@@ -406,42 +374,29 @@ void fetchPumpCommands() {
         Serial.print(F("Błąd parsowania polecenia JSON: "));
         Serial.println(error.c_str());
       } else {
-        int id = doc["id"] | 0;
+        const long id = doc["id"] | 0L;
         const char* commandValue = doc["arduino_command"] | "";
         String command = commandValue;
 
         if (id > 0 && doc["station_number"].as<int>() == assignedStationNumber
             && doc["pot_number"].as<int>() == assignedPotNumbers[channel]) {
           String forwarded = commandForPot(command, assignedPotNumbers[channel]);
-
-          if (forwarded.length() > 0) {
-            const bool freshResponse = millis() - startedAt < MAX_CONTROL_RESPONSE_MS;
-            if (id != lastForwardedCommandIds[channel]) {
-              // OFF zawsze ma pierwszenstwo. Opoznione ON nie moze uruchomic pompy.
-              if (command.startsWith("PUMP_ON") && (!freshResponse || !recentStart(doc["created_at"] | ""))) {
-                Serial.println("Pominieto stare lub nieprawidlowe polecenie ON");
-                forwarded = "PUMP_OFF:" + String(assignedPotNumbers[channel]);
-              }
+          if (forwarded.length() && id > lastCommandIds[channel]) {
+            // Pierwszy odczyt ustala stan. Nie powtarzaj dawnego ON po restarcie.
+            if (lastCommandIds[channel] >= 0 || !command.startsWith("PUMP_ON")) {
               Serial.println(forwarded);
-              lastForwardedCommandIds[channel] = id;
             }
-            if (freshResponse) {
-              Serial.print("PUMP_OK:"); Serial.println(assignedPotNumbers[channel]);
-            }
+            lastCommandIds[channel] = id;
           }
         }
       }
-    } else if (status == 404 && http.getString().indexOf("Brak komend sterowania pompa.") >= 0
-        && millis() - startedAt < MAX_CONTROL_RESPONSE_MS) {
-      // Aktywna doniczka bez polecenia recznego moze pracowac w trybie AUTO.
-      Serial.print("PUMP_OK:"); Serial.println(assignedPotNumbers[channel]);
+    } else if (status == 404 && http.getString().indexOf("Brak komend sterowania pompa.") >= 0) {
+      if (lastCommandIds[channel] < 0) lastCommandIds[channel] = 0;
     } else {
       Serial.print("Blad sterowania P"); Serial.print(assignedPotNumbers[channel]);
       Serial.print(" HTTP: "); Serial.println(status);
     }
     http.end();
-    // Dodatkowy kanal tylko po szybkiej odpowiedzi dla podlewanej doniczki.
-    if (priority && millis() - startedAt < 1000) checkActiveFirst = false;
     return;
   }
 }
@@ -457,7 +412,7 @@ String commandForPot(String command, int pot) {
 void clearAssignment() {
   if (assignmentReady || lastForwardedConfig.length() > 0) Serial.println("UNASSIGNED");
   assignmentReady = false; assignedExperimentId = 0; assignedStationNumber = 0; lastForwardedConfig = "";
-  for (byte i = 0; i < POT_CHANNEL_COUNT; i++) { assignedPotNumbers[i] = 0; lastForwardedCommandIds[i] = 0; }
+  for (byte i = 0; i < POT_CHANNEL_COUNT; i++) { assignedPotNumbers[i] = 0; lastCommandIds[i] = -1; }
 }
 
 String urlEncode(const char* value) {

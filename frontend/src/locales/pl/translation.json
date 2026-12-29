@@ -489,7 +489,7 @@
     "running": "TRWA",
     "stopped": "WYŁĄCZONE",
     "noData": "BRAK DANYCH",
-    "pumpDelay": "Sterownik wyłącza pompę po odebraniu polecenia WYŁĄCZ lub po 5 sekundach bez odpowiedzi serwera. Jeden cykl podlewania trwa maksymalnie 10 sekund.",
+    "pumpDelay": "Sterownik wyłącza pompę po odebraniu polecenia WYŁĄCZ. Jeden cykl podlewania trwa maksymalnie 10 sekund, także po utracie połączenia.",
     "irrigationOn": "WŁĄCZ",
     "irrigationOff": "WYŁĄCZ",
     "irrigationAuto": "AUTOMATYCZNE",

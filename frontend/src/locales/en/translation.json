@@ -483,7 +483,7 @@
     "running": "IN PROGRESS",
     "stopped": "OFF",
     "noData": "NO DATA",
-    "pumpDelay": "The controller stops the pump when it receives OFF or after 5 seconds without a response from the server. Each watering cycle lasts up to 10 seconds.",
+    "pumpDelay": "The controller stops the pump when it receives OFF. Each watering cycle lasts up to 10 seconds, even if the connection drops.",
     "irrigationOn": "START",
     "irrigationOff": "STOP",
     "irrigationAuto": "AUTOMATIC",
