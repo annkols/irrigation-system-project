@@ -1,7 +1,7 @@
 
 import { useState } from "react";
-import { View, Text, TextInput, Pressable, KeyboardAvoidingView, Platform, ScrollView, Image } from "react-native";
-import { Button } from "react-native-paper";
+import { View, Text, Pressable, KeyboardAvoidingView, Platform, ScrollView, Image } from "react-native";
+import { Button, TextInput} from "react-native-paper";
 
 import { useRouter } from "expo-router";
 
@@ -29,7 +29,7 @@ export default function Index() {
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
     const [passwordResetVisible, setPasswordResetVisible] =useState(false);
-
+    
     async function handleLogin() {
         if (loading) return;
 
@@ -132,27 +132,31 @@ export default function Index() {
                         </Text>
                     <View style={loginScreenStyles.input}>
                         <TextInput
-                            placeholder="Email"
+                            mode="outlined"
+                            label="Email"
                             value={email}
                             onChangeText={setEmail}
                             editable={!loading}
                             autoCapitalize="none"
                             keyboardType="email-address"
                             autoComplete="email"
-                            style={[loginScreenStyles.inputField, error ? loginScreenStyles.inputFieldError : null]}
-                            placeholderTextColor={theme.colors.onSurfaceVariant}
+                            style={loginScreenStyles.inputField}
+                            error={Boolean(error)}
+                            textColor={theme.colors.onSurface}
                         />
 
                         <TextInput
-                            placeholder="Hasło"
+                            mode="outlined"
+                            label="Hasło"
                             value={password}
                             onChangeText={setPassword}
                             editable={!loading}
+                            autoCapitalize="none"
                             secureTextEntry
                             autoComplete="current-password"
-                            style={[loginScreenStyles.inputField, error ? loginScreenStyles.inputFieldError : null]}
+                            style={loginScreenStyles.inputField}
+                            textColor={theme.colors.onSurface}
                             onSubmitEditing={() => void handleLogin()}
-                            placeholderTextColor={theme.colors.onSurfaceVariant}
                         />
                     </View>
 

@@ -18,17 +18,12 @@ export const loginScreenStyles = StyleSheet.create({
     },
 
     inputField: {
-        borderColor: theme.colors.outlineVariant,
-        borderRadius: 8,
-        borderWidth: 1,
-        paddingHorizontal: 20,
-        paddingVertical: 12,
+        backgroundColor: theme.colors.surface,
         fontSize: 14,
     },
 
-    inputFieldError: {
-        borderColor: "#D14343",
-        borderWidth: 1,
+    inputOutline: {
+        borderRadius: 8,
     },
 
     errorContainer: {

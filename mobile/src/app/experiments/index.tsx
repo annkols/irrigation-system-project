@@ -1,5 +1,5 @@
-import { useCallback, useState } from "react";
-import { useRouter, useFocusEffect } from "expo-router";
+import { useEffect, useState } from "react";
+import { useRouter } from "expo-router";
 import { ActivityIndicator, FlatList, Text, View } from "react-native";
 
 import { getOwnedExperiments, getCollaboratedExperiments } from "@/api/experiments";
@@ -25,70 +25,63 @@ export default function Experiments() {
     const [lastMeasurements, setLastMeasurements] =
         useState<Record<number, string | null>>({});
 
-    useFocusEffect(
-        useCallback(() => {
-            let active = true;
+    useEffect(() => {
+        let active = true;
 
-            async function loadExperiments() {
+        async function loadExperiments() {
+            try {
+                const [owned, collaborated] = await Promise.all([
+                    getOwnedExperiments(),
+                    getCollaboratedExperiments(),
+                ]);
 
+                const experimentData = [...owned, ...collaborated];
+
+                if (!active) return;
+
+                setExperiments(experimentData);
                 setError("");
-                try {
-                    // zmiana - teraz chcemy załadować wszystkie eksperymenty, również te w których jesteśmy tylko współpracownikiem
-                    const [owned, collaborated] = await Promise.all([
-                        getOwnedExperiments(),
-                        getCollaboratedExperiments(),
-                    ]);
+                setLoading(false);
 
-                    const experimentData = [...owned, ...collaborated];
-
-                    if (!active) {
-                        return;
-                    }
-
-                    setExperiments(experimentData);
-                    setLoading(false);
-
-                    await Promise.allSettled(
-                        experimentData.map(async experiment => {
-
-                            const measurement =
-                                await getLatestMeasurement(experiment.id);
-
-                            if (active) {
-                                setLastMeasurements(previous => ({
-                                    ...previous,
-                                    [experiment.id]:
-                                        measurement?.created_at ?? null,
-                                }));
-                            }
-                        })
-                    );
-
-                } catch (error) {
-                    if (active) {
-                        setError(
-                            error instanceof Error
-                                ? error.message
-                                : "Nie udało się pobrać eksperymentów."
+                await Promise.allSettled(
+                    experimentData.map(async experiment => {
+                        const measurement = await getLatestMeasurement(
+                            experiment.id
                         );
-                    }
 
-                } finally {
-                    if (active) {
-                        setLoading(false);
-                    }
+                        if (active) {
+                            setLastMeasurements(previous => ({
+                                ...previous,
+                                [experiment.id]:
+                                    measurement?.created_at ?? null,
+                            }));
+                        }
+                    })
+                );
+
+            } catch (error) {
+                if (active) {
+                    setError(
+                        error instanceof Error
+                            ? error.message
+                            : "Nie udało się pobrać eksperymentów."
+                    );
+                }
+
+            } finally {
+                if (active) {
+                    setLoading(false);
                 }
             }
+        }
 
-            void loadExperiments();
+        void loadExperiments();
 
-            return () => {
-                active = false;
-            };
+        return () => {
+            active = false;
+        };
 
-        }, [])
-    );
-
+    }, []);
 
     function openExperiment(id: number) {
 

@@ -10,6 +10,10 @@ export const passwordResetStyles = StyleSheet.create({
         justifyContent: "center"
     },
 
+    keyboardContainer: {
+        flex: 1,
+    },
+
     title: {
         fontSize: 22,
         fontWeight: "700",

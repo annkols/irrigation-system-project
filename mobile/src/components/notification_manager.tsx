@@ -48,10 +48,7 @@ export default function NotificationManager() {
                 );
 
             } catch (error) {
-                console.warn(
-                    "Push registration failed:",
-                    error
-                );
+                console.warn("Push registration failed:", error);
             }
         }
 

@@ -1,13 +1,7 @@
 import { useState } from "react";
-import { View } from "react-native";
+import { View, KeyboardAvoidingView } from "react-native";
 
-import {
-    Portal,
-    Dialog,
-    Text,
-    TextInput,
-    Button,
-} from "react-native-paper";
+import { Portal, Dialog, Text, TextInput, Button} from "react-native-paper";
 
 import { requestPasswordReset } from "@/api/password_reset";
 import { ApiError } from "@/api/access";
@@ -87,103 +81,108 @@ export default function PasswordResetDialog({
 
     return (
         <Portal>
-            <Dialog
-                visible={true}
-                dismissable={!loading}
-                onDismiss={() => {
-                    if (!loading) {
-                        onClose();
-                    }
-                }}
-                style={passwordResetStyles.container}
-            >
+            <KeyboardAvoidingView
+                style={passwordResetStyles.keyboardContainer}
+                behavior="height"
+                pointerEvents="box-none">
+                <Dialog
+                    visible={true}
+                    dismissable={!loading}
+                    onDismiss={() => {
+                        if (!loading) {
+                            onClose();
+                        }
+                    }}
+                    style={passwordResetStyles.container}
+                >
 
-                <Dialog.Title style={passwordResetStyles.title}>
-                    Resetowanie hasła
-                </Dialog.Title>
+                    <Dialog.Title style={passwordResetStyles.title}>
+                        Resetowanie hasła
+                    </Dialog.Title>
 
-                <Dialog.Content style={passwordResetStyles.content}>
+                    <Dialog.Content style={passwordResetStyles.content}>
 
-                    {success ? (
+                        {success ? (
 
-                        <View style={passwordResetStyles.successContainer}>
-                            <Text style={passwordResetStyles.successText}>
-                                Jeśli podany adres e-mail jest przypisany
-                                do aktywnego konta, otrzymasz link do zmiany
-                                hasła.
-                            </Text>
-                        </View>
-
-                    ) : (
-
-                        <>
-                            <Text style={passwordResetStyles.description}>
-                                Podaj adres e-mail przypisany do konta.
-                                Wyślemy na niego link do ustawienia
-                                nowego hasła.
-                            </Text>
-
-                            <TextInput
-                                mode="outlined"
-                                label="Adres e-mail"
-                                value={email}
-                                onChangeText={setEmail}
-                                keyboardType="email-address"
-                                autoCapitalize="none"
-                                autoComplete="email"
-                                editable={!loading}
-                                error={Boolean(error)}
-                                style={passwordResetStyles.input}
-                                onSubmitEditing={handlePasswordReset}
-                            />
-
-                            {error ? (
-                                <Text style={passwordResetStyles.error}>
-                                    {error}
+                            <View style={passwordResetStyles.successContainer}>
+                                <Text style={passwordResetStyles.successText}>
+                                    Jeśli podany adres e-mail jest przypisany
+                                    do aktywnego konta, otrzymasz link do zmiany
+                                    hasła.
                                 </Text>
-                            ) : null}
-                        </>
-                    )}
+                            </View>
 
-                </Dialog.Content>
+                        ) : (
 
-                <Dialog.Actions style={passwordResetStyles.actions}>
+                            <>
+                                <Text style={passwordResetStyles.description}>
+                                    Podaj adres e-mail przypisany do konta.
+                                    Wyślemy na niego link do ustawienia
+                                    nowego hasła.
+                                </Text>
 
-                    {!success && (
+                                <TextInput
+                                    mode="outlined"
+                                    label="Adres e-mail"
+                                    value={email}
+                                    onChangeText={setEmail}
+                                    keyboardType="email-address"
+                                    autoCapitalize="none"
+                                    autoComplete="email"
+                                    editable={!loading}
+                                    error={Boolean(error)}
+                                    style={passwordResetStyles.input}
+                                    onSubmitEditing={handlePasswordReset}
+                                />
+
+                                {error ? (
+                                    <Text style={passwordResetStyles.error}>
+                                        {error}
+                                    </Text>
+                                ) : null}
+                            </>
+                        )}
+
+                    </Dialog.Content>
+
+                    <Dialog.Actions style={passwordResetStyles.actions}>
+
+                        {!success && (
+                            <Button
+                                onPress={onClose}
+                                disabled={loading}
+                                style={passwordResetStyles.button}
+                                textColor={theme.colors.primary}
+                            >
+                                Anuluj
+                            </Button>
+                        )}
+
                         <Button
-                            onPress={onClose}
+                            mode="contained"
+                            onPress={
+                                success
+                                    ? onClose
+                                    : handlePasswordReset
+                            }
+                            loading={loading}
                             disabled={loading}
                             style={passwordResetStyles.button}
-                            textColor={theme.colors.primary}
+                            buttonColor={theme.colors.primary}
+                            textColor={theme.colors.onPrimary}
                         >
-                            Anuluj
+                            {success
+                                ? "Wróć do logowania"
+                                : loading
+                                    ? "Wysyłanie..."
+                                    : "Wyślij link"
+                            }
                         </Button>
-                    )}
 
-                    <Button
-                        mode="contained"
-                        onPress={
-                            success
-                                ? onClose
-                                : handlePasswordReset
-                        }
-                        loading={loading}
-                        disabled={loading}
-                        style={passwordResetStyles.button}
-                        buttonColor={theme.colors.primary}
-                        textColor={theme.colors.onPrimary}
-                    >
-                        {success
-                            ? "Wróć do logowania"
-                            : loading
-                                ? "Wysyłanie..."
-                                : "Wyślij link"
-                        }
-                    </Button>
+                    </Dialog.Actions>
 
-                </Dialog.Actions>
-
-            </Dialog>
+                </Dialog>
+            </KeyboardAvoidingView>
         </Portal>
     );
 }

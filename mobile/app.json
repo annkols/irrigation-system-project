@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/images/app-logo.png",
     "scheme": "mobile",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "ios": {
       "icon": "./assets/images/app-logo.png"
     },
