@@ -23,7 +23,7 @@ export async function login(email: string, password: string) {
                 email, password,
             }),
         });
-    } catch (error) {
+    } catch {
         throw new ApiError("Nie udało połączyć się z serwerem.", 0);
     }
 
