@@ -3,7 +3,7 @@ name: Dispatch notifications
 on:
   workflow_dispatch:
   schedule:
-    - cron: "*/3 * * * *"
+    - cron: "*/5 * * * *"
 
 permissions:
   contents: read
@@ -22,18 +22,16 @@ jobs:
         env:
           SSH_CONFIG: ${{ secrets.SSH_CONFIG }}
           SSH_KEY: ${{ secrets.SSH_KEY }}
-          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
         run: |
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
           printf '%s\n' "$SSH_CONFIG" > ~/.ssh/config
           printf '%s\n' "$SSH_KEY" > ~/.ssh/key
-          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          chmod 600 ~/.ssh/config ~/.ssh/key ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/config ~/.ssh/key
 
       - name: Dispatch notifications
         run: |
-          ssh -o StrictHostKeyChecking=yes -o BatchMode=yes remote "
+          ssh -o StrictHostKeyChecking=no -o BatchMode=yes remote "
             cd /opt/irrigation-system &&
             docker compose exec -T backend python -u manage.py dispatch_notifications
           "
