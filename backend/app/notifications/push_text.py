@@ -67,17 +67,20 @@ def push_text(notification):
     sensor = METRICS.get(params.get("metric_key"), "pomiar")
     
     if notif_type == "sensor_error":
-
+        pots = params.get("missing_pots") or []
+        location = f" dla doniczki {pots[0]}" if len(pots) == 1 else ""
         return (
             "Błąd odczytów:",
-            f'Wstrzymano przesył danych ze sprzętu w doświadczeniu "{exp_name}".'
+            f'Wstrzymano przesył danych ze sprzętu w doświadczeniu "{exp_name}"{location}.'
         )
 
     if notif_type == "measurement_anomaly":
-
+        pot = params.get("pot")
+        location = f" dla doniczki {pot}" if pot is not None else ""
         return (
             f"Anomalia w pomiarach {sensor}:",
-            f'Ostatni pomiar {sensor} w doświadczeniu  {exp_name} dla doniczki {params.get("pot")}: {params.get("value")} przekroczył {ANOMALIE.get(params.get("condition"))}: {params.get("limit")}).'
+            f'W doświadczeniu "{exp_name}"{location} {sensor} wynosi {params.get("value")}. '
+            f'{ANOMALIE.get(params.get("condition")).capitalize()}: {params.get("limit")}.'
         )
 
     return

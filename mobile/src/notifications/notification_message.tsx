@@ -18,7 +18,9 @@ export function notificationText(n: PlantNotification): {
     const limit = n.params?.limit ?? "-";
     const metric = n.params?.metric_key ?? "";
     const metricLabel = metricLabels[metric] ?? metric;
-    const pot = n.params?.pot;
+    const missingPots = n.params?.missing_pots;
+    const pot = n.params?.pot ?? (missingPots?.length === 1 ? missingPots[0] : undefined);
+    const location = pot != null ? ` dla doniczki ${pot}` : "";
 
     const condition = n.params?.condition === "max"
         ? "górny próg"
@@ -34,7 +36,7 @@ export function notificationText(n: PlantNotification): {
         case "sensor_error":
             return {
                 title: "Błąd odczytów",
-                message: `Wstrzymano przesył danych z czujników w doświadczeniu "${name}".`,
+                message: `Wstrzymano przesył danych z czujników w doświadczeniu "${name}"${location}.`,
             };
 
         case "experiment_ending_soon":
@@ -58,7 +60,7 @@ export function notificationText(n: PlantNotification): {
         case "measurement_anomaly":
             return {
                 title: "Anomalia w pomiarach",
-                message: `W eksperymencie "${name}" dla doniczki ${pot} wykryto problem: ${metricLabel} wynosi ${value} i przekracza ${condition} (próg: ${limit}).`,
+                message: `W eksperymencie "${name}"${location} wykryto problem: ${metricLabel} wynosi ${value} i przekracza ${condition} (próg: ${limit}).`,
             };
 
         case "collaborator_added":

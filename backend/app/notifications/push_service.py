@@ -26,12 +26,15 @@ def alert_key(item):
     if item["type"] == "measurement_anomaly":
         return (
             f"anomaly:{item['experiment_id']}:"
-            f"{params.get('pot')}:"
+            f"{params.get('pot', 'experiment')}:"
             f"{params.get('metric_key')}:"
             f"{params.get('condition')}"
         )
 
     if item["type"] == "sensor_error":
+        pots = params.get("missing_pots") or []
+        if len(pots) == 1:
+            return f"sensor_error:{item['experiment_id']}:{pots[0]}"
         return f"sensor_error:{item['experiment_id']}"
 
     return f"event:{item['id']}"

@@ -17,6 +17,7 @@ export type PlantNotification = {
         name?: string;
         metric_key?: string;
         pot?: number;
+        missing_pots?: number[];
         value?: number;
         limit?: number;
         condition?: "min" | "max";

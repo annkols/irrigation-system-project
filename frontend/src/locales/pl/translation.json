@@ -59,6 +59,7 @@
     "experiment_started_message": "Eksperyment \"{{name}}\" właśnie się rozpoczął.",
   
     "measurement_anomaly_title": "Anomalia w pomiarach",
+    "measurement_anomaly_experiment_message": "W doświadczeniu \"{{name}}\" wykryto anomalię. {{metric_key}} wynosi {{value}} (próg: {{limit}}).",
     "measurement_anomaly_message": "W eksperymencie \"{{name}}\" dla doniczki {{pot}}, wykryto problem: {{metric_key}} wynosi {{value}} (próg: {{limit}}).",
   
     "collaborator_added_title": "Dodano do współtworzenia",

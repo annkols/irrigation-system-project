@@ -10,6 +10,7 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from notifications.models import Notification, PushAlertState, PushDelivery, PushDevice
+from notifications.push_text import push_text
 from notifications.push_service import (
     alert_key,
     check_push_receipts,
@@ -75,6 +76,20 @@ class PushServiceTests(TestCase):
             "params": params,
             "created_at": timezone.now(),
         }
+
+    def test_push_scope_and_text_for_shared_and_soil_readings(self):
+        shared = self.make_alert(metric="pressure", notif_type="measurement_anomaly")
+        shared["params"].pop("pot")
+        self.assertNotIn("doniczki", push_text(shared)[1])
+        self.assertNotIn("None", push_text(shared)[1])
+        soil = self.make_alert(pot=2, notif_type="measurement_anomaly")
+        self.assertIn("doniczki 2", push_text(soil)[1])
+        missing = [self.make_alert() for _ in range(3)]
+        for item, pots in zip(missing, ([], [1], [2])):
+            item["params"] = {"name": "Sensor test", "missing_pots": pots}
+        self.assertEqual(len({alert_key(item) for item in missing}), 3)
+        self.assertNotIn("doniczki", push_text(missing[0])[1])
+        self.assertIn("doniczki 2", push_text(missing[2])[1])
 
     def make_event(self):
         return {

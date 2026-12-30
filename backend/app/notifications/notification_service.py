@@ -118,8 +118,12 @@ def collect_notifications(user, *, include_dismissed=False):
 
         # błędy czujników
         if is_in_progress:
-            monitored_pots = exp.pots.filter(is_monitored=True)
-            missing_readings = []
+            monitored_pots = list(
+                exp.pots.filter(is_monitored=True).values_list("position", flat=True)
+            )
+            if not monitored_pots:
+                continue
+            missing_by_pot = {}
 
             # brakujące pomiary, z jsona z konfiguracją: pola modelu
             sensor_fields = {
@@ -146,23 +150,25 @@ def collect_notifications(user, *, include_dismissed=False):
                 for sensor_key in sensor_fields
             }
 
-            for pot in monitored_pots:
+            for sensor_key, freq_seconds in frequencies.items():
+                field_name = sensor_fields.get(sensor_key)
+                if not field_name:
+                    continue
 
-                for sensor_key, freq_seconds in frequencies.items():
-
-                    field_name = sensor_fields.get(sensor_key)
-
-                    if not field_name:
-                        continue
+                # Mega kopiuje wspólny odczyt do rekordów poszczególnych doniczek.
+                readings = exp.measurements.filter(
+                    created_at__gte=exp.started_at,
+                    pot_number__in=monitored_pots,
+                    **{f"{field_name}__isnull": False},
+                ).order_by("-created_at", "-pk")
+                positions = monitored_pots if sensor_key in ("soil_moisture", "soil_temperature") else [None]
+                for position in positions:
+                    scoped_readings = readings if position is None else readings.filter(pot_number=position)
 
                     # brakujące pomiary
                     threshold_seconds = freq_seconds * 2
 
-                    latest_per_sensor_measurement = exp.measurements.filter(
-                        pot_number=pot.position,
-                        created_at__gte=exp.started_at,
-                        **{f"{field_name}__isnull": False} # filtrowanie dynamiczne zamiast po całym pomiarze - ze wzgl na rożne częstotliwości dla pomiarów
-                    ).order_by("-created_at").first()
+                    latest_per_sensor_measurement = scoped_readings.first()
 
                     last_measurement_time = (
                         latest_per_sensor_measurement.created_at
@@ -179,8 +185,7 @@ def collect_notifications(user, *, include_dismissed=False):
                     elapsed_seconds = (now - last_measurement_time).total_seconds()
 
                     if elapsed_seconds > threshold_seconds:
-                        missing_readings.append({
-                            "pot": pot.position,
+                        missing_by_pot.setdefault(position, []).append({
                             "metric_key": sensor_key,
                             "measurement_marker": measurement_marker,
                             "detected_at": (
@@ -208,7 +213,8 @@ def collect_notifications(user, *, include_dismissed=False):
                             anomaly = "min"
 
                         if anomaly:
-                            notif_id = (f"anomaly_{exp.id}_{pot.position}_{sensor_key}_{latest_per_sensor_measurement.pk}")
+                            scope = position if position is not None else "experiment"
+                            notif_id = f"anomaly_{exp.id}_{scope}_{sensor_key}_{latest_per_sensor_measurement.pk}"
 
                             if notif_id not in dismissed_ids:
                                 notifications.append({
@@ -218,21 +224,18 @@ def collect_notifications(user, *, include_dismissed=False):
                                     "params": {
                                         "name": exp.name,
                                         "metric_key": sensor_key,
-                                        "pot": pot.position,
+                                        **({"pot": position} if position is not None else {}),
                                         "value": value,
                                         "limit": checks[anomaly],
                                         "condition": anomaly},
                                     "created_at": latest_per_sensor_measurement.created_at
                                 })
 
-            # One hardware/data outage should produce one notification for
-            # the experiment, even if several sensors in several pots are
-            # missing. The digest stays stable while the same set of readings
-            # remains missing, so polling does not create duplicates.
-            if missing_readings:
+            # Jeden alert dla wspólnych czujników i po jednym dla każdej doniczki.
+            for position, missing_readings in missing_by_pot.items():
                 incident_signature = "|".join(
                     sorted(
-                        f"{item['pot']}:{item['metric_key']}:{item['measurement_marker']}"
+                        f"{position}:{item['metric_key']}:{item['measurement_marker']}"
                         for item in missing_readings
                     )
                 )
@@ -249,9 +252,7 @@ def collect_notifications(user, *, include_dismissed=False):
                         "params": {
                             "name": exp.name,
                             "missing_count": len(missing_readings),
-                            "missing_pots": sorted({
-                                item["pot"] for item in missing_readings
-                            }),
+                            "missing_pots": [] if position is None else [position],
                             "missing_metrics": sorted({
                                 item["metric_key"] for item in missing_readings
                             }),

@@ -59,6 +59,7 @@
     "experiment_started_message": "Experiment \"{{name}}\" has just started.",
 
     "measurement_anomaly_title": "Measurement anomaly",
+    "measurement_anomaly_experiment_message": "An anomaly was detected in experiment \"{{name}}\". {{metric_key}} is {{value}} (threshold: {{limit}}).",
     "measurement_anomaly_message": "An issue was detected in experiment \"{{name}}\" for pot \"{{pot}}\": {{metric_key}} is {{value}} (threshold: {{limit}}).",
 
     "collaborator_added_title": "Added as collaborator",

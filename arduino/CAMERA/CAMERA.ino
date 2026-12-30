@@ -117,6 +117,8 @@ static esp_err_t stream_handler(httpd_req_t *req) {
 
 bool clockReady = false;
 bool wifiConnected = false;
+static WiFiClientSecure uploadClient;
+static HTTPClient uploadHttp;
 unsigned long lastWifiAttemptAt = 0;
 unsigned long lastClockAttemptAt = 0;
 const unsigned long WIFI_RETRY_MS = 30000;
@@ -128,6 +130,7 @@ bool connectionReady() {
     if (wifiConnected) {
       Serial.println("Utracono Wi-Fi");
       wifiConnected = false;
+      uploadClient.stop();
     }
     if (now - lastWifiAttemptAt >= WIFI_RETRY_MS) {
       lastWifiAttemptAt = now;
@@ -211,32 +214,38 @@ void addUploadHeaders(HTTPClient &http) {
 int sendFrameBuffer(uint8_t *data, size_t length) {
   if (!clockReady) return -1;
 
-  // Zachowaj polaczenie HTTPS miedzy klatkami, jesli serwer na to pozwala.
-  static WiFiClientSecure client;
-  static HTTPClient http;
-  client.setCACert(BACKEND_CA_CERT);
-
-  if (!http.begin(client, CAMERA_UPLOAD_URL)) {
-    Serial.println("Nie udalo sie polaczyc z adresem backendu");
-    return -1;
-  }
-
-  http.setReuse(true);
-  addUploadHeaders(http);
   Serial.printf("JPEG: %u bajtow, Wi-Fi: %d dBm, wolny RAM: %u bajtow\n",
                 (unsigned)length, WiFi.RSSI(), (unsigned)ESP.getFreeHeap());
   const unsigned long startedAt = millis();
-  int statusCode = http.POST(data, length);
+  const bool reusingConnection = uploadClient.connected();
+  int statusCode;
+  for (byte attempt = 0; ; ++attempt) {
+    if (!uploadHttp.begin(uploadClient, CAMERA_UPLOAD_URL)) {
+      uploadClient.stop();
+      Serial.println("Nie udalo sie polaczyc z adresem backendu");
+      return -1;
+    }
+    addUploadHeaders(uploadHttp);
+    statusCode = uploadHttp.POST(data, length);
+    // Serwer mogl zamknac bezczynne gniazdo. Ponow tylko przed wyslaniem JPEG.
+    if (attempt != 0 || !reusingConnection || WiFi.status() != WL_CONNECTED ||
+        (statusCode != HTTPC_ERROR_CONNECTION_REFUSED && statusCode != HTTPC_ERROR_SEND_HEADER_FAILED)) {
+      break;
+    }
+    uploadClient.stop();
+    uploadHttp.end();
+    Serial.println("Ponawiam POST na nowym polaczeniu HTTPS");
+  }
   Serial.printf("Czas POST: %lu ms\n", millis() - startedAt);
   if (statusCode > 0) {
-    Serial.println(http.getString());
+    Serial.println(uploadHttp.getString());
   } else {
     Serial.print("Blad HTTP: ");
     Serial.println(HTTPClient::errorToString(statusCode));
     if (statusCode == HTTPC_ERROR_CONNECTION_REFUSED) {
       // Po udanym polaczeniu ESP32 zwraca numer gniazda, a po bledzie kod ujemny.
       char tlsError[160] = {};
-      if (client.lastError(tlsError, sizeof(tlsError)) < 0) {
+      if (uploadClient.lastError(tlsError, sizeof(tlsError)) < 0) {
         Serial.print("Blad polaczenia TLS: ");
         Serial.println(tlsError);
       }
@@ -245,9 +254,9 @@ int sendFrameBuffer(uint8_t *data, size_t length) {
 
   if (statusCode <= 0) {
     // Po przerwaniu wysylki kolejna klatka wymaga nowego polaczenia.
-    client.stop();
+    uploadClient.stop();
   }
-  http.end();
+  uploadHttp.end();
   return statusCode;
 }
 
@@ -446,6 +455,8 @@ void setup() {
 #endif
 
   // Router przydziela adres IP, brame i serwery DNS przez DHCP.
+  uploadClient.setCACert(BACKEND_CA_CERT);
+  uploadHttp.setReuse(true);
   WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   lastWifiAttemptAt = millis();

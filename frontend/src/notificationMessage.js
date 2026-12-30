@@ -16,7 +16,10 @@ export function notificationMessage(notification, t) {
         return t("notifications.sensor_error_message", { name });
     }
 
-    return t(`notifications.${notification.type}_message`, {
+    const messageKey = notification.type === "measurement_anomaly" && params.pot == null
+        ? "measurement_anomaly_experiment_message"
+        : `${notification.type}_message`;
+    return t(`notifications.${messageKey}`, {
         ...params,
         name,
         metric_key: params.metric_key ? t(`metrics.${params.metric_key}`) : "",

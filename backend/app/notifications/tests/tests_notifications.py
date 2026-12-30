@@ -177,7 +177,7 @@ class NotificationTests(APITestCase):
         self.assertEqual(len(alerts), 1)
         self.assertEqual(alerts[0]["params"]["missing_pots"], [2])
 
-    def test_missing_sensors_and_pots_are_aggregated_into_one_alert(self):
+    def test_missing_soil_sensors_are_grouped_per_pot(self):
         self.experiment.sensor_frequencies = {
             "soil_moisture": 60,
             "soil_temperature": 60,
@@ -187,13 +187,55 @@ class NotificationTests(APITestCase):
 
         alerts = self.get_notifications("sensor_error")
 
-        self.assertEqual(len(alerts), 1)
-        self.assertEqual(alerts[0]["params"]["missing_count"], 4)
-        self.assertEqual(alerts[0]["params"]["missing_pots"], [1, 2])
-        self.assertEqual(
-            alerts[0]["params"]["missing_metrics"],
-            ["soil_moisture", "soil_temperature"],
+        self.assertEqual(len(alerts), 2)
+        self.assertCountEqual([item["params"]["missing_pots"] for item in alerts], [[1], [2]])
+        for item in alerts:
+            self.assertEqual(item["params"]["missing_count"], 2)
+            self.assertEqual(item["params"]["missing_metrics"], ["soil_moisture", "soil_temperature"])
+
+    def test_missing_shared_readings_are_counted_once_per_experiment(self):
+        self.experiment.sensor_frequencies = {"pressure": 60, "light": 60, "soil_moisture": 60}
+        self.experiment.save(update_fields=["sensor_frequencies"])
+        self.create_pot(2)
+        self.create_measurement(seconds_ago=20, pot=1, moisture_percent=30, light_lux=90)
+
+        alerts = self.get_notifications("sensor_error")
+        self.assertEqual(len(alerts), 2)
+        by_metric = {item["params"]["missing_metrics"][0]: item["params"] for item in alerts}
+        self.assertEqual(by_metric["pressure"]["missing_pots"], [])
+        self.assertEqual(by_metric["pressure"]["missing_count"], 1)
+        self.assertEqual(by_metric["soil_moisture"]["missing_pots"], [2])
+
+    def test_shared_anomalies_use_latest_reading_across_monitored_pots(self):
+        self.experiment.sensor_frequencies = {
+            "pressure": 60, "air_temperature": 60, "air_humidity": 60, "light": 60,
+            "soil_temperature": 60, "soil_moisture": 60,
+        }
+        self.experiment.save(update_fields=["sensor_frequencies"])
+        self.create_pot(2)
+        self.create_pot(3)
+        self.create_pot(4, monitored=False)
+        for pot in (1, 2, 3):
+            self.create_measurement(
+                seconds_ago=30 - pot * 7, pot=pot, pressure_hpa=717.98,
+                air_temperature=50, air_humidity=95, light_lux=90,
+                moisture_percent=65, soil_temperature=50,
+            )
+        self.create_measurement(seconds_ago=1, pot=4, pressure_hpa=990)
+        alerts = self.get_notifications("measurement_anomaly")
+        self.assertCountEqual(
+            [(item["params"]["metric_key"], item["params"].get("pot")) for item in alerts],
+            [("pressure", None), ("air_temperature", None), ("air_humidity", None)]
+            + [(metric, pot) for metric in ("soil_moisture", "soil_temperature") for pot in (1, 2, 3)],
         )
+        pressure = next(item for item in alerts if item["params"]["metric_key"] == "pressure")
+        self.assertNotIn("pot", pressure["params"])
+        self.assertEqual(pressure["params"]["value"], 717.98)
+        self.assertEqual(self.get_notifications("sensor_error"), [])
+        self.dismiss(pressure["id"])
+        self.assertEqual(len(self.get_notifications("measurement_anomaly")), 8)
+        self.create_measurement(seconds_ago=0, pot=1, pressure_hpa=995)
+        self.assertEqual(len(self.get_notifications("measurement_anomaly")), 8)
 
     def test_unmonitored_pot_is_ignored(self):
         self.create_pot(2, monitored=False)
