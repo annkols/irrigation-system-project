@@ -712,5 +712,86 @@
     "keywordPlaceholder": "Add a keyword",
     "updated": "Experiment updated successfully!",
     "fixFields": "Please fix the highlighted fields."
+  },
+  "privacyPolicy": {
+    "legalInformation": "LEGAL INFORMATION",
+    "title": "Privacy Policy",
+    "intro": "How <strong>{{appName}}</strong> processes personal data.",
+    "controller": {
+      "title": "Data controller",
+      "intro": "The data controller for users of <strong>{{appName}}</strong> is the following institution.",
+      "name": "Name",
+      "address": "Address",
+      "email": "Email",
+      "contact": "For questions about how your personal data is processed, contact the data controller at the email address above.",
+      "defaultName": "Department of Agronomy, Poznań University of Life Sciences"
+    },
+    "data": {
+      "title": "What data does the app collect?",
+      "intro": "Depending on how you use the app, it may process the following data.",
+      "account": "Account details: email address, first name, surname, password, user role, university and faculty.",
+      "profile": "Profile information: your profile picture, if you add one.",
+      "experiments": "Experiment details: names, descriptions and information about plants, owners and collaborators.",
+      "measurements": "Measurements: temperature, humidity, pressure, light intensity and information about pump operation.",
+      "observations": "Observations: notes, BBCH observations, plant photos and images captured by cameras.",
+      "attachments": "Attachments added to notes and experiments.",
+      "technical": "Technical data: login information, authentication tokens and push notification tokens."
+    },
+    "purposes": {
+      "title": "Purposes and legal bases for processing",
+      "intro": "The app processes data for the following purposes.",
+      "accounts": "Registering users and managing accounts",
+      "login": "Signing users in and resetting passwords",
+      "experiments": "Creating and managing experiments",
+      "collaboration": "Enabling users to collaborate",
+      "storage": "Storing measurements, photos and observations",
+      "devices": "Operating sensors, cameras and other devices",
+      "notifications": "Sending push notifications",
+      "security": "Keeping the app secure",
+      "legalBasis": "Data is processed on the legal bases set out in Article 6(1) of the General Data Protection Regulation (GDPR). The data controller determines which legal basis applies to each purpose."
+    },
+    "recipients": {
+      "title": "Who receives the data?",
+      "intro": "Data may be shared with the following parties and others whose services are necessary for the app to function properly.",
+      "hosting": "Hosting and server infrastructure providers",
+      "email": "Email service providers such as Gmail",
+      "expo": "Expo, which handles push notifications",
+      "administrators": "People authorised to administer the system",
+      "users": "Other app users, according to their access permissions",
+      "visibility": "Other signed-in users can view experiments marked as public. Only the owner and authorised collaborators can access private experiments."
+    },
+    "retention": {
+      "title": "Data retention and deletion",
+      "period": "Data is kept for as long as necessary to fulfil the purposes for which it was collected, taking applicable laws into account.",
+      "details": "The data controller sets specific retention periods for account data, experiments, measurements and materials added by users.",
+      "deletion": "You can request deletion of your account. Deleting your account does not automatically delete your experiments. They remain in the system, but the link to your account is removed."
+    },
+    "rights": {
+      "title": "Your rights",
+      "intro": "Under the GDPR, you have the following rights, among others.",
+      "access": "Access your data",
+      "copy": "Receive a copy of your data",
+      "correction": "Correct your data",
+      "deletion": "Have your data erased",
+      "restriction": "Restrict the processing of your data",
+      "portability": "Request data portability, where applicable",
+      "objection": "Object to processing, where applicable",
+      "withdrawal": "Withdraw your consent when processing is based on that consent",
+      "contact": "To exercise these rights, contact the data controller at <strong>{{contactEmail}}</strong>."
+    },
+    "other": {
+      "title": "Other information",
+      "registration": "You must provide the information requested during registration to create an account. You cannot register without it.",
+      "optional": "Adding photos, notes and attachments is optional.",
+      "security": "The app protects user accounts through measures such as authentication and a temporary sign-in lockout after repeated incorrect password attempts.",
+      "profiling": "Based on the implementation described here, the app does not use profiling or automated decision-making that has legal effects on users."
+    },
+    "changes": {
+      "title": "Changes to this privacy policy",
+      "updates": "This policy may be updated if the app’s features or applicable laws change.",
+      "effectiveDate": "Effective date",
+      "defaultDate": "31 December 2026"
+    },
+    "backHome": "Back to the home page"
   }
 }

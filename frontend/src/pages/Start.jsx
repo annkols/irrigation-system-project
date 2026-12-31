@@ -31,11 +31,11 @@ function Start() {
 
   if (showPrivacy) {
     return (
-    <div className="privacy-view">
+      <div className="privacy-view">
         <PrivacyPolicy />
         <div className="privacy-footer">
           <button type="button" className="privacy-back-button" onClick={() => setShowPrivacy(false)}>
-            Wróć do strony głównej
+            {t("privacyPolicy.backHome")}
           </button>
         </div>
       </div>
@@ -147,7 +147,9 @@ function Start() {
               <span className="material-symbols-outlined" aria-hidden="true">mail</span>
               <span>{t("start.contactTitle")}</span>
             </a>
-            <button type="button" className="start-privacy-button" onClick={() => setShowPrivacy(true)}>Polityka prywatności</button>
+            <button type="button" className="start-privacy-button" onClick={() => setShowPrivacy(true)}>
+              {t("privacyPolicy.title")}
+            </button>
           </div>
         </div>
       </div>

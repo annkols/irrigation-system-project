@@ -722,5 +722,86 @@
     "keywordPlaceholder": "Dodaj słowo kluczowe",
     "updated": "Doświadczenie zostało zaktualizowane!",
     "fixFields": "Popraw zaznaczone pola."
+  },
+  "privacyPolicy": {
+    "legalInformation": "INFORMACJE PRAWNE",
+    "title": "Polityka prywatności",
+    "intro": "Zasady przetwarzania danych osobowych w aplikacji <strong>{{appName}}</strong>.",
+    "controller": {
+      "title": "Administrator danych",
+      "intro": "Administratorem danych osobowych użytkowników aplikacji <strong>{{appName}}</strong> jest:",
+      "name": "Nazwa",
+      "address": "Adres",
+      "email": "E-mail",
+      "contact": "W sprawach związanych z przetwarzaniem danych osobowych można kontaktować się z administratorem za pomocą wskazanego adresu e-mail.",
+      "defaultName": "Katedra Agronomii Uniwersytetu Przyrodniczego w Poznaniu"
+    },
+    "data": {
+      "title": "Jakie dane zbiera aplikacja?",
+      "intro": "W zależności od korzystania z aplikacji przetwarzane mogą być następujące dane:",
+      "account": "Dane konta: adres e-mail, imię, nazwisko, hasło, rola użytkownika, uczelnia i wydział.",
+      "profile": "Dane profilu: zdjęcie profilowe, jeśli użytkownik je doda.",
+      "experiments": "Dane eksperymentów: nazwy, opisy, informacje o roślinach, właścicielach i współpracownikach.",
+      "measurements": "Dane pomiarowe: temperatura, wilgotność, ciśnienie, natężenie światła i informacje o pracy pompy.",
+      "observations": "Dane obserwacji: notatki, obserwacje BBCH oraz zdjęcia roślin i zdjęcia wykonywane przez kamery.",
+      "attachments": "Załączniki dodawane do notatek i eksperymentów.",
+      "technical": "Dane techniczne: informacje o logowaniu, tokeny uwierzytelniające oraz tokeny powiadomień push."
+    },
+    "purposes": {
+      "title": "Cele i podstawy przetwarzania danych",
+      "intro": "Dane przetwarzane są w celu:",
+      "accounts": "rejestracji użytkowników i obsługi kont;",
+      "login": "logowania i resetowania haseł;",
+      "experiments": "tworzenia i zarządzania eksperymentami;",
+      "collaboration": "umożliwienia współpracy między użytkownikami;",
+      "storage": "przechowywania pomiarów, zdjęć i obserwacji;",
+      "devices": "obsługi czujników, kamer i urządzeń;",
+      "notifications": "wysyłania powiadomień push;",
+      "security": "zapewnienia bezpieczeństwa aplikacji.",
+      "legalBasis": "Przetwarzanie danych odbywa się na podstawach prawnych określonych w art. 6 ust. 1 RODO. Konkretne podstawy prawne dla poszczególnych celów określa administrator danych."
+    },
+    "recipients": {
+      "title": "Odbiorcy danych",
+      "intro": "Dane mogą być udostępniane podmiotom niezbędnym do prawidłowego działania aplikacji, w szczególności:",
+      "hosting": "dostawcy hostingu i infrastruktury serwerowej;",
+      "email": "dostawcy poczty elektronicznej, np. Gmail;",
+      "expo": "usłudze Expo obsługującej powiadomienia push;",
+      "administrators": "osobom upoważnionym do administracji systemem;",
+      "users": "innym użytkownikom aplikacji zgodnie z uprawnieniami.",
+      "visibility": "Eksperymenty oznaczone jako publiczne mogą być przeglądane przez innych zalogowanych użytkowników. Eksperymenty prywatne są dostępne dla właściciela i uprawnionych współpracowników."
+    },
+    "retention": {
+      "title": "Okres przechowywania i usuwanie danych",
+      "period": "Dane są przechowywane przez okres niezbędny do realizacji celów, dla których zostały zebrane, z uwzględnieniem obowiązujących przepisów prawa.",
+      "details": "Szczegółowe okresy przechowywania danych kont, eksperymentów, pomiarów i materiałów dodanych przez użytkowników określa administrator.",
+      "deletion": "Użytkownik może zażądać usunięcia swojego konta. Usunięcie konta nie powoduje automatycznego usunięcia eksperymentów. Pozostają one w systemie, a powiązanie z dotychczasowym właścicielem jest usuwane."
+    },
+    "rights": {
+      "title": "Prawa użytkowników",
+      "intro": "Użytkownikowi przysługują prawa wynikające z RODO, w szczególności:",
+      "access": "prawo dostępu do danych;",
+      "copy": "prawo do otrzymania kopii danych;",
+      "correction": "prawo do sprostowania danych;",
+      "deletion": "prawo do usunięcia danych;",
+      "restriction": "prawo do ograniczenia przetwarzania;",
+      "portability": "prawo do przenoszenia danych, jeśli ma zastosowanie;",
+      "objection": "prawo do wniesienia sprzeciwu, jeśli ma zastosowanie;",
+      "withdrawal": "prawo do cofnięcia zgody, jeśli dane są przetwarzane na jej podstawie.",
+      "contact": "W celu skorzystania z tych praw należy skontaktować się z administratorem pod adresem: <strong>{{contactEmail}}</strong>."
+    },
+    "other": {
+      "title": "Pozostałe informacje",
+      "registration": "Podanie danych wymaganych podczas rejestracji jest niezbędne do utworzenia konta. Niepodanie tych danych uniemożliwia rejestrację.",
+      "optional": "Dodawanie zdjęć, notatek i załączników jest dobrowolne.",
+      "security": "Aplikacja wykorzystuje mechanizmy zabezpieczające konta użytkowników, w tym uwierzytelnianie i czasową blokadę logowania po wielokrotnym podaniu błędnego hasła.",
+      "profiling": "Na podstawie przedstawionej implementacji aplikacja nie wykorzystuje profilowania ani zautomatyzowanego podejmowania decyzji wywołującego skutki prawne wobec użytkowników."
+    },
+    "changes": {
+      "title": "Zmiany polityki prywatności",
+      "updates": "Polityka prywatności może być aktualizowana w przypadku zmian funkcjonalności aplikacji lub obowiązujących przepisów prawa.",
+      "effectiveDate": "Data obowiązywania",
+      "defaultDate": "31.12.2026"
+    },
+    "backHome": "Wróć do strony głównej"
   }
 }
