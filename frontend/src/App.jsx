@@ -17,12 +17,14 @@ import PersonProfile from './pages/PersonProfile';
 import Reports from './pages/Reports'; //raporty PDF z danych eksperymentu
 import ResetPassword from './pages/ResetPassword';
 import AdminExperimentSchedule from './pages/AdminExperimentSchedule';
+import PrivacyPolicy from './pages/PrivacyPolicy';
 
 function App() {
   return (
     <Router>
       <Routes>
         <Route path="/" element={<Start />} />
+        <Route path="/privacy-policy" element={<PrivacyPolicy />} />
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
         <Route path="/new-experiment" element={<ProtectedRoute><New_experiment /></ProtectedRoute>} />
