@@ -9,8 +9,10 @@ import logo from './images/logo-white.png';
 import name from './images/name-white.png';
 import Register from './Register';
 import Login from "./Login";
+import PrivacyPolicy from "./PrivacyPolicy";
 
 function Start() {
+  const [showPrivacy, setShowPrivacy] = React.useState(false);
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
@@ -26,6 +28,19 @@ function Start() {
       navigate(location.pathname, { replace: true, state: {} });
     }
   }, [location, navigate, t]);
+
+  if (showPrivacy) {
+    return (
+    <div className="privacy-view">
+        <PrivacyPolicy />
+        <div className="privacy-footer">
+          <button type="button" className="privacy-back-button" onClick={() => setShowPrivacy(false)}>
+            Wróć do strony głównej
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <>
@@ -132,6 +147,7 @@ function Start() {
               <span className="material-symbols-outlined" aria-hidden="true">mail</span>
               <span>{t("start.contactTitle")}</span>
             </a>
+            <button type="button" className="start-privacy-button" onClick={() => setShowPrivacy(true)}>Polityka prywatności</button>
           </div>
         </div>
       </div>
